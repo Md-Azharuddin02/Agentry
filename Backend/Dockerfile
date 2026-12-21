@@ -1,6 +1,6 @@
 # Build context: repository root (the workspace lockfile lives there).
 #   docker build -f Backend/Dockerfile -t agentry-api .
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 RUN corepack enable
 WORKDIR /repo
 
@@ -14,7 +14,7 @@ COPY Backend Backend
 RUN pnpm --filter @agentry/backend build \
  && pnpm --filter @agentry/backend deploy --prod --legacy /out
 
-FROM node:24-alpine
+FROM node:26-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /out ./
