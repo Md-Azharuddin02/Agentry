@@ -12,7 +12,7 @@ COPY Shared Shared
 COPY Frontend Frontend
 RUN pnpm --filter @agentry/frontend build
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 COPY Frontend/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/Frontend/dist /usr/share/nginx/html
 ENV API_ORIGIN=http://api:4000
