@@ -1,7 +1,7 @@
 # Local/self-hosted alternative to Cloudflare Pages: static build behind nginx,
 # with nginx doing what the Pages Function does in production (proxy /api and /hooks).
 #   docker build -f Frontend/Dockerfile -t agentry-web .
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 RUN corepack enable
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
