@@ -1,0 +1,74 @@
+# Branch flow (docs/CI-CD.md):
+#   feature/*  ──PR──▶ staging   checks pass → merged automatically → deployed to staging
+#   staging    ──PR──▶ main      checks pass → merged by a person   → deployed to production
+#   hotfix/*   ──PR──▶ main      same as above, then back-merged into staging
+name: Pull request
+
+on:
+  pull_request:
+    branches: [staging, main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A new push to the PR supersedes the previous run.
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  promotion-guard:
+    name: Promotion source
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Only staging or hotfix/* may merge into main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" == "staging" || "$HEAD_REF" == hotfix/* ]]; then
+            echo "✅ $HEAD_REF → main is an allowed promotion"
+          else
+            echo "::error::$HEAD_REF cannot merge into main. Merge it into staging first; production is promoted from staging (or hotfix/*)."
+            exit 1
+          fi
+
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+
+  auto-merge:
+    name: Merge into staging
+    needs: checks
+    # Same-repo, non-draft PRs into staging only. Fork and Dependabot runs get a read-only token, so they're merged by hand.
+    if: >-
+      github.base_ref == 'staging' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Squash-merge the commit that passed checks
+        # --match-head-commit: refuse to merge if anything was pushed after checks started.
+        run: gh pr merge "$PR" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+
+      - name: Deploy staging
+        # Pushes made with GITHUB_TOKEN don't trigger other workflows, so start the deploy explicitly.
+        run: gh workflow run deploy.yml --ref staging
+
+      - name: Explain a failed merge on the PR
+        if: failure()
+        run: |
+          gh pr comment "$PR" --body "Checks passed, but the automatic merge into \`staging\` failed. Usually \`staging\` has moved on: update this branch from \`staging\` and push; checks will rerun and merge it. See the [run log](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."

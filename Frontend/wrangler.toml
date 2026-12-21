@@ -1,0 +1,7 @@
+# Cloudflare Pages project. Deploy: pnpm --filter @agentry/frontend deploy
+name = "agentry"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+
+# Set API_ORIGIN for production in the Cloudflare dashboard (Pages → Settings → Variables),
+# e.g. https://agentry-api.onrender.com. Locally, `wrangler pages dev` reads .dev.vars.

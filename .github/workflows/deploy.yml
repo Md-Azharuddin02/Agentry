@@ -1,0 +1,93 @@
+# Deploys the branch that was pushed: staging → "staging" environment, main → "production".
+# staging is triggered by pull-request.yml after an auto-merge (workflow_dispatch);
+# main is triggered by the manual staging → main merge (push).
+name: Deploy
+
+on:
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+
+# One deploy per environment at a time; never cancel one halfway.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    if: github.ref_name == 'staging' || github.ref_name == 'main'
+    uses: ./.github/workflows/checks.yml
+
+  deploy:
+    name: Deploy (${{ github.ref_name == 'main' && 'production' || 'staging' }})
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      url: ${{ vars.WEB_URL }}
+    env:
+      API_URL: ${{ vars.API_URL }}
+      WEB_URL: ${{ vars.WEB_URL }}
+      CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify environment configuration
+        run: |
+          missing=()
+          for name in API_URL WEB_URL CF_PAGES_PROJECT RENDER_DEPLOY_HOOK_URL CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing in the '${{ github.ref_name == 'main' && 'production' || 'staging' }}' environment: ${missing[*]} (see docs/CI-CD.md)"
+            exit 1
+          fi
+
+      # API first: migrations are additive, so the old frontend keeps working against the new API.
+      - name: Deploy API (Render)
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" -o /dev/null
+
+      - name: Wait for API to run this commit
+        run: scripts/wait-for-version.sh "$API_URL" "$GITHUB_SHA" 1200
+
+      - uses: ./.github/actions/setup
+
+      - name: Build frontend
+        run: pnpm --filter @agentry/frontend build
+
+      - name: Deploy frontend (Cloudflare Pages)
+        working-directory: Frontend
+        run: >-
+          pnpm exec wrangler pages deploy dist
+          --project-name "$CF_PAGES_PROJECT"
+          --branch "$GITHUB_REF_NAME"
+          --commit-hash "$GITHUB_SHA"
+          --commit-message "$(git log -1 --pretty=%s)"
+
+      - name: Smoke test
+        run: |
+          curl -fsS -o /dev/null "$WEB_URL/" && echo "✅ app shell served"
+          # Through the Pages Function proxy to the API: an unauthenticated call must get the API's 401 JSON.
+          code=$(curl -s "$WEB_URL/api/auth/me" | jq -r '.error.code // empty')
+          [[ "$code" == "UNAUTHENTICATED" ]] || { echo "::error::$WEB_URL/api is not reaching the API (got '${code:-no JSON}')"; exit 1; }
+          echo "✅ Pages → API proxy working"
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### 🚀 Deployed ${GITHUB_SHA:0:7} to ${{ github.ref_name == 'main' && 'production' || 'staging' }}"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| App | $WEB_URL |"
+            echo "| API | $API_URL/health |"
+            echo "| Commit | $(git log -1 --pretty='%h %s') |"
+          } >> "$GITHUB_STEP_SUMMARY"

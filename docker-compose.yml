@@ -1,0 +1,37 @@
+# Full stack locally: Postgres + API + web.  docker compose up --build  → http://localhost:8080
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: agentry
+      POSTGRES_PASSWORD: agentry
+      POSTGRES_DB: agentry
+    # Not published: the api reaches it as db:5432. To use it from host tools, add ports: ["55432:5432"].
+    volumes: [db-data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentry"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: Backend/Dockerfile }
+    env_file:
+      - path: Backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://agentry:agentry@db:5432/agentry
+      DATABASE_SSL: "false"
+      PORT: "4000"
+    ports: ["4000:4000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: Frontend/Dockerfile }
+    environment:
+      API_ORIGIN: http://api:4000
+    ports: ["8080:80"]
+    depends_on: [api]
+
+volumes:
+  db-data:

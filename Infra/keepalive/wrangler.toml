@@ -1,0 +1,11 @@
+# Free Cloudflare Worker that pings the PRODUCTION API so Render's free instance doesn't sleep
+# (a sleeping instance can't send scheduled follow-ups). Deploy: pnpm --filter @agentry/keepalive deploy
+name = "agentry-keepalive"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+HEALTH_URL = "https://agentry-api.onrender.com/health"

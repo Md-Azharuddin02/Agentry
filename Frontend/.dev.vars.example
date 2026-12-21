@@ -1,0 +1,2 @@
+# Copy to .dev.vars for `pnpm pages:dev` (runs the Pages Function proxy locally)
+API_ORIGIN=http://localhost:4000
