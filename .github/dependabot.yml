@@ -1,5 +1,6 @@
 # Weekly dependency updates, grouped to keep PR noise low. PRs target staging and are merged by hand
 # (Dependabot runs get a read-only token, so pull-request.yml doesn't auto-merge them).
+# Node is held at 24 (LTS), the client's required runtime; a major bump is a deliberate decision, not a weekly PR.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,6 +11,9 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     labels: [dependencies]
 
   - package-ecosystem: github-actions
@@ -25,4 +29,7 @@ updates:
     directories: [/Backend, /Frontend]
     target-branch: staging
     schedule: { interval: weekly, day: monday }
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
     labels: [dependencies, docker]
