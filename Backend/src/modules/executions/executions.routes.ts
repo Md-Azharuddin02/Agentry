@@ -1,6 +1,6 @@
 import type {
-  Activity,
   Dashboard,
+  DayActivity,
   ExecutionDetail,
   ExecutionEntry,
   ExecutionRow,
@@ -14,6 +14,11 @@ const PEOPLE = `json_build_object('id', s.id, 'name', s.name) AS streamer, json_
 const JOINS = `JOIN streamers s ON s.id = e.streamer_id JOIN campaigns c ON c.id = e.campaign_id`;
 const KIND = `CASE WHEN m.direction = 'in' THEN 'reply' ELSE m.status END`;
 const UNKNOWN = "'Unknown error'";
+
+/** The last $1 days up to and including today, in the organization's time zone. */
+const SPAN = `span AS (
+  SELECT timezone, today, (today - ($1::int - 1))::timestamp AT TIME ZONE timezone AS since
+  FROM (SELECT timezone, (now() AT TIME ZONE timezone)::date AS today FROM organization) o)`;
 
 const EXECUTION = `
   SELECT e.id AS enrollment_id, e.status, ${PEOPLE}, last.channel, e.next_run_at, e.updated_at,
@@ -54,33 +59,50 @@ export const executionsRoutes = Router()
     if (!row) throw missing('Execution');
     res.json({ ...row, error_detail: detail?.error_detail ?? null, history } satisfies ExecutionDetail);
   })
-  .get('/dashboard', async (_req, res) => {
-    const [counts, activity, failures] = await Promise.all([
-      one<Omit<Dashboard, 'activity' | 'failures'>>(
-        `SELECT
-           (SELECT count(*)::int FROM campaigns WHERE status = 'active') AS active_campaigns,
-           (SELECT count(DISTINCT streamer_id)::int FROM messages WHERE direction = 'out' AND status = 'sent') AS contacted,
-           (SELECT count(*)::int FROM enrollments e WHERE status = 'active'
-              AND EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND direction = 'out' AND status = 'sent')
-              AND NOT EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND direction = 'in')) AS pending,
-           (SELECT count(*)::int FROM enrollments WHERE status = 'completed') AS conversions`,
+  .get('/dashboard', async (req, res) => {
+    const days = [7, 14, 30].find((n) => n === Number(req.query.days)) ?? 7;
+    const [totals, funnel, daily, failures] = await Promise.all([
+      one<Pick<Dashboard, 'active_campaigns' | 'pending' | 'started'>>(
+        `WITH started AS (
+           SELECT e.status, EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND direction = 'in') AS replied
+           FROM enrollments e
+           WHERE EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND direction = 'out' AND status = 'sent'))
+         SELECT (SELECT count(*)::int FROM campaigns WHERE status = 'active') AS active_campaigns,
+           (SELECT count(*)::int FROM started WHERE status = 'active' AND NOT replied) AS pending,
+           (SELECT count(*)::int FROM started) AS started`,
       ),
-      many<Activity>(
-        `SELECT a.id, a.kind, a.text, a.created_at, ${PEOPLE} FROM (
-           (SELECT 'm' || m.id AS id, ${KIND} AS kind, m.enrollment_id, m.created_at,
-              CASE ${KIND} WHEN 'reply' THEN 'Replied: ' || coalesce(m.summary, m.body)
-                WHEN 'failed' THEN 'Couldn''t send ' ELSE 'Sent ' END ||
-              CASE WHEN m.direction = 'in' THEN '' WHEN m.channel = 'discord' THEN 'Discord message' ELSE 'email' END AS text
-            FROM messages m WHERE m.enrollment_id IS NOT NULL AND m.status <> 'pending' ORDER BY m.created_at DESC LIMIT 12)
+      one<Dashboard['funnel']>(
+        `WITH ${SPAN}, reached AS (
+           SELECT DISTINCT streamer_id AS id FROM messages, span
+           WHERE direction = 'out' AND status = 'sent' AND created_at >= since)
+         SELECT count(*)::int AS contacted,
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM messages
+             WHERE streamer_id = reached.id AND direction = 'in' AND created_at >= since))::int AS replied,
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM enrollments
+             WHERE streamer_id = reached.id AND status = 'completed' AND goal_at >= since))::int AS converted
+         FROM reached, span`,
+        [days],
+      ),
+      many<DayActivity>(
+        `WITH ${SPAN}, happened AS (
+           SELECT created_at AS at, CASE direction WHEN 'in' THEN 'reply' ELSE 'sent' END AS kind
+           FROM messages, span WHERE created_at >= since AND (direction = 'in' OR status = 'sent')
            UNION ALL
-           (SELECT 'e' || id, 'event', enrollment_id, created_at, text FROM events ORDER BY created_at DESC LIMIT 12)
-         ) a JOIN enrollments e ON e.id = a.enrollment_id ${JOINS} ORDER BY a.created_at DESC LIMIT 12`,
+           SELECT goal_at, 'goal' FROM enrollments, span WHERE goal_at >= since AND status = 'completed')
+         SELECT to_char(day, 'YYYY-MM-DD') AS day,
+           count(*) FILTER (WHERE kind = 'sent')::int AS sent,
+           count(*) FILTER (WHERE kind = 'reply')::int AS replies,
+           count(*) FILTER (WHERE kind = 'goal')::int AS conversions
+         FROM span CROSS JOIN LATERAL (SELECT today - ago AS day FROM generate_series(0, $1::int - 1) ago) d
+         LEFT JOIN happened ON (at AT TIME ZONE timezone)::date = day
+         GROUP BY day ORDER BY day`,
+        [days],
       ),
       many<FailedExecution>(
         `SELECT e.id AS enrollment_id, ${PEOPLE}, coalesce(e.error, ${UNKNOWN}) AS error, e.updated_at AS failed_at
          FROM enrollments e ${JOINS} WHERE e.status = 'failed' ORDER BY e.updated_at DESC`,
       ),
     ]);
-    if (!counts) throw new Error('dashboard counts returned no row');
-    res.json({ ...counts, activity, failures } satisfies Dashboard);
+    if (!totals || !funnel) throw new Error('dashboard counts returned no row');
+    res.json({ ...totals, funnel, daily, failures } satisfies Dashboard);
   });

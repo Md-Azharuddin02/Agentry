@@ -56,7 +56,7 @@ function Connection({ icon: Icon, name, state, children, settings }: ConnectionP
 }
 
 export default function Connections() {
-  const { data, error, reload, retry } = useApi<SystemStatus>('/status', 30_000);
+  const { data, error, reload, retry } = useApi<SystemStatus>('/status', { pollMs: 30_000, keep: true });
   const { busy, run } = useAction();
   if (!data) return <LoadState what="connections" error={error} onRetry={retry} />;
   const { discord, email } = data.channels;

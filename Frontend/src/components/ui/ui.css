@@ -177,13 +177,89 @@ input[type="file"].input {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
-  height: 22px;
-  padding: 0 var(--s2) 0 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  height: 26px;
+  padding: 0 var(--s2) 0 7px;
+  border-radius: 7px;
+  background: var(--hover);
   font: var(--type-label);
+  font-weight: 500;
   white-space: nowrap;
+}
+.badge.badge-success {
+  background: var(--success-tint);
+  color: var(--success-text);
+}
+.badge.badge-warning {
+  background: var(--warning-tint);
+  color: var(--warning-text);
+}
+.badge.badge-error {
+  background: var(--error-tint);
+  color: var(--error);
+}
+.badge.badge-info {
+  background: var(--info-tint);
+  color: var(--info-text);
+}
+
+/* ---------- Avatar ---------- */
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font: var(--type-label);
+  font-weight: 600;
+}
+.avatar-0 {
+  background: var(--error-tint);
+  color: var(--accent-active);
+}
+.avatar-1 {
+  background: var(--info-tint);
+  color: var(--info-text);
+}
+.avatar-2 {
+  background: var(--success-tint);
+  color: var(--success-text);
+}
+.avatar-3 {
+  background: var(--warning-tint);
+  color: var(--warning-text);
+}
+.avatar-4 {
+  background: var(--border);
+  color: var(--text);
+}
+
+/* ---------- Segmented control ---------- */
+.segmented {
+  display: flex;
+  min-width: 0;
+  height: var(--control);
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--border);
+}
+.segmented button {
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: var(--type-button);
+  color: var(--text);
+  cursor: pointer;
+}
+.segmented button:hover {
+  background: var(--hover);
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(32 36 43 / 0.12);
 }
 .tone-neutral {
   color: var(--text-2);
@@ -223,7 +299,7 @@ input[type="file"].input {
   align-items: center;
   gap: var(--s2);
   width: 100%;
-  height: 32px;
+  height: 36px;
   padding: 0 var(--s2);
   border: 0;
   border-radius: 4px;
@@ -353,8 +429,13 @@ input[type="file"].input {
 .panel {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.list-panel,
+.table-panel {
+  overflow: hidden; /* scrolling rows stay inside the rounded corners */
 }
 .panel-body {
   display: grid;
@@ -372,6 +453,10 @@ input[type="file"].input {
 }
 .table-scroll {
   overflow-x: auto;
+  border-radius: inherit;
+}
+.table-scroll:focus-visible {
+  outline-offset: -2px;
 }
 .table {
   width: 100%;
@@ -390,6 +475,12 @@ input[type="file"].input {
   height: var(--control);
   font: var(--type-label);
   color: var(--text-2);
+}
+@media (max-width: 1439px) {
+  .table th,
+  .table td {
+    padding: 0 var(--s2);
+  }
 }
 .table tbody tr:last-child td {
   border-bottom: 0;
@@ -460,7 +551,7 @@ th[aria-sort="descending"] .sort {
   flex: 0 1 150px;
 }
 .toolbar .field:first-child {
-  flex-basis: 260px;
+  flex-basis: 300px;
 }
 .progress {
   display: inline-flex;

@@ -23,7 +23,7 @@ export default function Tabs<Id extends string>({ label, tabs, value, onChange, 
   };
 
   return (
-    <div>
+    <div className="fill">
       <div role="tablist" aria-label={label} className="tabs" onKeyDown={onKeyDown}>
         {tabs.map((tab) => (
           <button

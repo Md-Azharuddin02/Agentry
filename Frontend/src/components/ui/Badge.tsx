@@ -14,8 +14,8 @@ export type Tone = keyof typeof toneIcons;
 export default function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
   const Icon = toneIcons[tone];
   return (
-    <span className="badge">
-      <Icon size={12} aria-hidden className={`tone-${tone}`} />
+    <span className={`badge badge-${tone}`}>
+      <Icon size={12} aria-hidden />
       {children}
     </span>
   );

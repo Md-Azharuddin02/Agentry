@@ -1,0 +1,382 @@
+/* ---------- Number cards ---------- */
+.metric-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s4);
+  margin: 0;
+}
+.metric-card {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  padding: var(--s4);
+}
+.metric-card dd {
+  margin: 0;
+}
+.metric-card dt {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+  font: var(--type-button);
+}
+.metric-card .note {
+  grid-column: 1 / -1;
+}
+.metric-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--tone);
+}
+.metric-value {
+  font: var(--type-number);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.metric-figure {
+  grid-row: 2;
+  grid-column: 2;
+}
+.metric-visual {
+  display: block;
+  overflow: visible;
+}
+.metric-visual.spark {
+  width: 100px;
+  height: 44px;
+}
+.metric-visual.ring {
+  width: 44px;
+  height: 44px;
+}
+.metric-visual .line {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+.metric-visual .area {
+  fill: var(--tone);
+  opacity: 0.1;
+}
+.spark circle {
+  fill: var(--tone);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.ring .line,
+.ring .track {
+  fill: none;
+  stroke-width: 7;
+}
+.ring .line {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.ring .track {
+  stroke: var(--tint);
+}
+.metric-ink {
+  --tone: var(--text);
+  --tint: var(--hover);
+}
+.metric-accent {
+  --tone: var(--accent);
+  --tint: var(--selected);
+}
+.metric-success {
+  --tone: var(--success);
+  --tint: var(--success-tint);
+}
+.metric-info {
+  --tone: var(--info);
+  --tint: var(--info-tint);
+}
+
+/* ---------- Panels ---------- */
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+.dashboard .panel-head {
+  flex-wrap: wrap;
+  min-height: 52px;
+  padding: var(--s2) var(--s5);
+}
+.dashboard .panel-head > .link {
+  font: var(--type-button);
+}
+.dashboard .rows > li {
+  align-items: center;
+  padding-inline: var(--s5);
+}
+.list-panel > .panel {
+  border: 0;
+  box-shadow: none;
+}
+.count {
+  margin-left: var(--s1);
+  padding: 1px var(--s2);
+  border-radius: var(--radius);
+  background: var(--selected);
+  color: var(--accent-active);
+  font: var(--type-label);
+  font-variant-numeric: tabular-nums;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--type-label);
+  font-variant-numeric: tabular-nums;
+}
+.legend > :not(.note)::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--series);
+}
+
+/* ---------- Outreach chart ---------- */
+.series-sent {
+  --series: var(--text);
+}
+.series-replies {
+  --series: var(--accent);
+}
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+  padding: var(--s4) var(--s5) 0;
+}
+.chart {
+  position: relative;
+  height: 180px;
+  margin: 22px var(--s5) 40px 48px;
+  font: var(--type-label);
+  color: var(--text-2);
+}
+.chart-tick {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-bottom: 1px solid var(--border);
+  height: 0;
+  line-height: 0;
+  text-indent: -30px;
+  font-variant-numeric: tabular-nums;
+}
+.chart > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.chart .line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.chart .area {
+  fill: var(--series);
+  opacity: 0.08;
+}
+.chart-days {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.chart-days > div {
+  position: relative;
+  flex: 1;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.chart-days > .hovered {
+  background: rgb(32 36 43 / 0.05);
+}
+.chart-dot {
+  position: absolute;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--series);
+}
+.chart-label {
+  position: absolute;
+  top: calc(100% + var(--s2));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* ---------- Funnel ---------- */
+.funnel {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s4) var(--s5);
+}
+.funnel-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s3);
+  min-height: 0;
+  padding-top: var(--s2);
+}
+.funnel dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+}
+.funnel dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.funnel dd strong {
+  font: var(--type-section);
+}
+.funnel svg {
+  flex: 0 1 104px;
+  width: 100%;
+  height: 104px;
+  min-height: 48px;
+}
+.funnel-ink {
+  fill: var(--text);
+}
+.funnel-accent {
+  fill: var(--accent);
+}
+.funnel-success {
+  fill: var(--success);
+}
+
+/* ---------- Campaign progress ---------- */
+.stage-completed {
+  --series: var(--success);
+}
+.stage-in_progress {
+  --series: var(--info);
+}
+.stage-needs_human {
+  --series: var(--warning);
+}
+.stage-dropped {
+  --series: var(--border-strong);
+}
+.dashboard .campaign-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 48px 18px;
+  gap: var(--s5);
+}
+.campaign-name > .badge {
+  flex: none;
+}
+.campaign-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.campaign-share {
+  font: var(--type-panel);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.stage-bar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+}
+.stage-bar:empty {
+  border-radius: 4px;
+  background: var(--hover);
+}
+.stage-bar > span {
+  flex: 1 0 4px;
+  border-radius: 4px;
+  background: var(--series);
+}
+
+.dashboard .rows > li > div:not([class]) {
+  gap: 0;
+}
+
+@media (min-width: 1200px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+    grid-template-rows: minmax(232px, 1fr) minmax(200px, 1.05fr);
+  }
+  .chart-panel {
+    display: flex;
+    flex-direction: column;
+  }
+  .chart-panel > .chart {
+    flex: 1;
+    height: auto;
+  }
+}
+@media (max-width: 1199px) {
+  .metric-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .list-panel > .rows {
+    max-height: 420px;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 599px) {
+  .metric-cards {
+    gap: var(--s3);
+  }
+  .metric-card {
+    padding: var(--s3);
+  }
+  .metric-visual.spark {
+    width: 60px;
+    height: 28px;
+  }
+  .metric-visual.ring {
+    width: 36px;
+    height: 36px;
+  }
+  .dashboard .campaign-rows > li {
+    grid-template-columns: minmax(0, 1fr) 48px;
+    gap: var(--s2) var(--s3);
+  }
+  .campaign-rows .stage-bar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .campaign-rows > li > svg {
+    display: none;
+  }
+  .chart-label.minor {
+    display: none;
+  }
+}

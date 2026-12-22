@@ -98,11 +98,35 @@ code {
   border-right: 1px solid var(--border);
 }
 .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
   font: var(--type-section);
   color: var(--text);
 }
-.sidebar > .brand {
-  padding: var(--s1) var(--s2) var(--s4);
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--surface);
+}
+.sidebar-head {
+  padding: 0 var(--s2) var(--s4);
+}
+.sidebar-head > .note {
+  margin-top: var(--s1);
+}
+.nav {
+  display: grid;
+  gap: var(--s4);
+}
+.nav-group {
+  padding: 0 var(--s3) var(--s1);
+  font: var(--type-label);
+  color: var(--text-2);
 }
 .nav-list {
   display: grid;
@@ -114,9 +138,9 @@ code {
 .nav-link {
   display: flex;
   align-items: center;
-  gap: var(--s2);
-  height: 32px;
-  padding: 0 var(--s2);
+  gap: 10px;
+  height: 38px;
+  padding: 0 var(--s3);
   border-radius: var(--radius);
   font: var(--type-button);
   color: var(--text);
@@ -126,29 +150,76 @@ code {
   background: var(--hover);
 }
 .nav-link.active {
-  background: var(--selected);
-  font-weight: 600;
+  background: var(--text);
+  color: var(--surface);
 }
-.nav-link.active svg {
-  color: var(--accent);
+.nav-count {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--selected);
+  color: var(--accent-active);
+  font: var(--type-label);
+  font-variant-numeric: tabular-nums;
+}
+.channel-status {
+  display: grid;
+  margin: auto 0 0;
+  padding: var(--s1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  list-style: none;
+}
+.channel-status a {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 6px var(--s2);
+  border-radius: 6px;
+  font: var(--type-label);
+  color: var(--text);
+  text-decoration: none;
+}
+.channel-status a:hover {
+  background: var(--hover);
+}
+.channel-status .note {
+  margin-left: auto;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-tint);
+}
+.status-dot.on {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-tint);
 }
 .account {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-  margin-top: auto;
-  padding: var(--s3) 0 0 var(--s2);
-  border-top: 1px solid var(--border);
+  gap: var(--s1);
+  padding: var(--s3) 0 0 var(--s1);
   font: var(--type-table);
 }
 .account > div {
+  flex: 1;
   min-width: 0;
+  padding-left: var(--s1);
+}
+.account-name {
+  font-weight: 600;
+}
+.sidebar > .account:nth-last-child(1):nth-child(3) {
+  margin-top: auto; /* before the connection box has loaded */
 }
 .app-header {
   display: none;
 }
 main {
+  position: relative; /* keeps screen-reader-only text inside the scrolling area */
   display: grid;
   grid-template-columns: minmax(0, 1fr); /* wide content scrolls inside itself, never the page */
   align-content: start;
@@ -187,6 +258,80 @@ main:focus {
 }
 .skip-link:focus {
   transform: none;
+}
+
+/* Desktop: the page stays put and its list (.fill) scrolls inside the space that's left.
+   On a very short window the list keeps a usable height and the page scrolls instead. */
+@media (min-width: 1024px) {
+  .shell > main {
+    height: calc(100dvh - var(--banner));
+    overflow-y: auto;
+  }
+  .shell > main:has(> .fill) {
+    display: flex;
+    flex-direction: column;
+  }
+  .tab-panel > *,
+  .shell > main > * {
+    flex: none;
+  }
+  .tab-panel > .fill,
+  .shell > main > .fill,
+  .shell > main > .fill > .tab-panel {
+    display: flex;
+    flex: 1 0 320px;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .shell > main > .fill > .tab-panel {
+    flex-shrink: 1;
+    overflow-y: auto;
+    /* Room for focus outlines at the edges. */
+    margin-inline: calc(-1 * var(--s1));
+    padding-inline: var(--s1);
+  }
+  .shell > main > .dashboard.fill {
+    display: grid;
+    flex: none;
+  }
+  .fill > .table-panel,
+  .list-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .fill .table-scroll,
+  .list-panel > .rows {
+    min-height: 0;
+    overflow: auto;
+  }
+  .fill .table-panel th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-bottom: 0;
+    background: var(--surface);
+    box-shadow: inset 0 -1px var(--border);
+  }
+}
+@media (min-width: 1200px) {
+  .shell > main > .dashboard.fill {
+    flex: 1 0 448px;
+  }
+}
+/* Two-column pages: each column scrolls on its own. */
+@media (min-width: 1101px) {
+  .shell > main > .split.fill {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .split.fill > .stack {
+    align-content: start;
+    overflow-y: auto;
+    margin: calc(-1 * var(--s1));
+    padding: var(--s1);
+  }
 }
 
 @media (max-width: 1023px) {

@@ -42,10 +42,10 @@ interface CampaignStreamersProps {
 }
 
 export default function CampaignStreamers({ campaign, onImport, onChange }: CampaignStreamersProps) {
-  const { data, error, loading, reload, retry } = useApi<EnrollmentRow[]>(
-    `/campaigns/${campaign.id}/enrollments`,
-    30_000,
-  );
+  const { data, error, loading, reload, retry } = useApi<EnrollmentRow[]>(`/campaigns/${campaign.id}/enrollments`, {
+    pollMs: 30_000,
+    keep: true,
+  });
   const filters = useFilters();
   const toast = useToast();
   const [asking, setAsking] = useState<{ kind: keyof typeof bulk; ids: number[]; clear: () => void }>();
@@ -74,7 +74,7 @@ export default function CampaignStreamers({ campaign, onImport, onChange }: Camp
   };
 
   return (
-    <div className="stack">
+    <div className="stack fill">
       <div className="toolbar">
         <Input
           label="Search streamers"

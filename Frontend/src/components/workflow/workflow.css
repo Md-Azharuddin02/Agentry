@@ -223,7 +223,7 @@ button.library-item:disabled {
   font: var(--type-table);
 }
 .step-node.step-wide {
-  width: 440px;
+  width: 520px;
 }
 .step-node.step-edge {
   background: var(--hover);

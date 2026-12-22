@@ -14,7 +14,7 @@ import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 
 export default function Streamers() {
-  const { data, error, loading, retry } = useApi<StreamerRow[]>('/streamers', 30_000);
+  const { data, error, loading, retry } = useApi<StreamerRow[]>('/streamers', { pollMs: 30_000, keep: true });
   const navigate = useNavigate();
   const filters = useFilters();
 
@@ -32,7 +32,7 @@ export default function Streamers() {
   return (
     <>
       <PageHeader title="Streamers" description="Contact details, conversations and outreach history." />
-      <div className="stack">
+      <div className="stack fill">
         <div className="toolbar">
           <Input
             label="Search streamers"

@@ -206,15 +206,6 @@ export interface StreamerDetail extends Contact {
   comments: Comment[];
 }
 
-export interface Activity {
-  id: string;
-  kind: 'sent' | 'failed' | 'reply' | 'event';
-  text: string;
-  streamer: Person;
-  campaign: Person | null;
-  created_at: string;
-}
-
 export interface FailedExecution {
   enrollment_id: number;
   streamer: Person;
@@ -223,15 +214,26 @@ export interface FailedExecution {
   failed_at: string;
 }
 
+/** One day, in the organization's time zone. */
+export interface DayActivity {
+  /** YYYY-MM-DD */
+  day: string;
+  sent: number;
+  replies: number;
+  /** Goals reached. */
+  conversions: number;
+}
+
 export interface Dashboard {
   active_campaigns: number;
-  /** Streamers sent at least one message. */
-  contacted: number;
-  /** Contacted, still in progress, no reply yet. */
+  /** One entry per day of the chosen range, oldest first, including days with nothing. */
+  daily: DayActivity[];
+  /** Streamers messaged in the range, and how many of those replied and reached the goal in it. */
+  funnel: { contacted: number; replied: number; converted: number };
+  /** Outreach started and still going, with no reply yet. Not limited to the range. */
   pending: number;
-  /** Goals reached, across all campaigns. */
-  conversions: number;
-  activity: Activity[];
+  /** All outreach started, whatever happened next. Not limited to the range. */
+  started: number;
   failures: FailedExecution[];
 }
 
@@ -270,7 +272,7 @@ export interface ExecutionRow {
 
 export interface ExecutionEntry {
   id: string;
-  kind: Activity['kind'];
+  kind: 'sent' | 'failed' | 'reply' | 'event';
   text: string;
   channel: Channel | null;
   created_at: string;

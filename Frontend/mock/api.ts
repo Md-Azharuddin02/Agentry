@@ -1,9 +1,7 @@
 import type {
-  Activity,
   Campaign,
   CampaignRow,
   ChangePasswordInput,
-  Channel,
   CommentInput,
   CreateCampaignInput,
   CreateUserInput,
@@ -185,51 +183,41 @@ export function createMockApi() {
       ? { discord_id: value, discord_handle: null }
       : { discord_id: null, discord_handle: value.replace(/^@/, '') || null };
 
-  const dashboard = (): Dashboard => {
-    const context = new Map(
-      db.enrollments.map((e) => [
-        e.id,
-        {
-          streamer: person(find(db.streamers, String(e.streamer_id), 'Streamer')),
-          campaign: person(find(db.campaigns, String(e.campaign_id), 'Campaign')),
-        },
-      ]),
-    );
+  const dashboard = (days: number): Dashboard => {
+    const localDay = (at: string | number) =>
+      new Date(at).toLocaleDateString('sv', { timeZone: db.organization.timezone });
+    const range = Array.from({ length: days }, (_, i) => localDay(Date.now() - (days - 1 - i) * 86_400_000));
+    const inRange = (at: string) => localDay(at) >= (range[0] ?? '');
     const sent = db.messages.filter((m) => m.direction === 'out' && m.status === 'sent');
-    const sentTo = new Set(sent.map((m) => m.enrollment_id));
-    const repliedIn = new Set(db.messages.filter((m) => m.direction === 'in').map((m) => m.enrollment_id));
-    const label = (channel: Channel) => (channel === 'discord' ? 'Discord message' : 'email');
-    const activity: Activity[] = [
-      ...db.messages.flatMap((m): Activity[] => {
-        const where = context.get(m.enrollment_id ?? 0);
-        if (!where) return [];
-        const kind = m.direction === 'in' ? 'reply' : m.status === 'failed' ? 'failed' : 'sent';
-        const what = {
-          reply: `Replied: ${m.summary ?? m.body}`,
-          failed: `Couldn't send ${label(m.channel)}`,
-          sent: `Sent ${label(m.channel)}`,
-        };
-        return [{ id: `m${m.id}`, kind, text: what[kind], ...where, created_at: m.created_at }];
-      }),
-      ...db.events.flatMap((ev): Activity[] => {
-        const where = context.get(ev.enrollment_id);
-        return where ? [{ id: `e${ev.id}`, kind: 'event', text: ev.text, ...where, created_at: ev.created_at }] : [];
-      }),
-    ];
+    const replies = db.messages.filter((m) => m.direction === 'in');
+    const goals = db.enrollments.filter((e) => e.status === 'completed');
+    const started = db.enrollments.filter((e) => sent.some((m) => m.enrollment_id === e.id));
+    const reached = [...new Set(sent.filter((m) => inRange(m.created_at)).map((m) => m.streamer_id))];
     return {
       active_campaigns: db.campaigns.filter((c) => c.status === 'active').length,
-      contacted: new Set(sent.map((m) => m.streamer_id)).size,
-      pending: db.enrollments.filter((e) => e.status === 'active' && sentTo.has(e.id) && !repliedIn.has(e.id)).length,
-      conversions: db.enrollments.filter((e) => e.status === 'completed').length,
-      activity: activity.sort(newest).slice(0, 12),
+      daily: range.map((day) => ({
+        day,
+        sent: sent.filter((m) => localDay(m.created_at) === day).length,
+        replies: replies.filter((m) => localDay(m.created_at) === day).length,
+        conversions: goals.filter((e) => localDay(e.updated_at) === day).length,
+      })),
+      funnel: {
+        contacted: reached.length,
+        replied: reached.filter((id) => replies.some((m) => m.streamer_id === id && inRange(m.created_at))).length,
+        converted: reached.filter((id) => goals.some((e) => e.streamer_id === id && inRange(e.updated_at))).length,
+      },
+      pending: started.filter((e) => e.status === 'active' && !replies.some((m) => m.enrollment_id === e.id)).length,
+      started: started.length,
       failures: db.enrollments
         .filter((e) => e.status === 'failed')
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-        .flatMap((e) => {
-          const where = context.get(e.id);
-          const error = db.events.findLast((ev) => ev.enrollment_id === e.id)?.text ?? 'Unknown error';
-          return where ? [{ enrollment_id: e.id, ...where, error, failed_at: e.updated_at }] : [];
-        }),
+        .map((e) => ({
+          enrollment_id: e.id,
+          streamer: person(find(db.streamers, String(e.streamer_id), 'Streamer')),
+          campaign: person(find(db.campaigns, String(e.campaign_id), 'Campaign')),
+          error: db.events.findLast((ev) => ev.enrollment_id === e.id)?.text ?? 'Unknown error',
+          failed_at: e.updated_at,
+        })),
     };
   };
 
@@ -416,7 +404,7 @@ export function createMockApi() {
       },
       ai: { enabled: true, reads_replies: true },
     }),
-    'GET /dashboard': dashboard,
+    'GET /dashboard': (_id, _body, query) => dashboard(Number(query.get('days')) || 7),
 
     'GET /campaigns': () => db.campaigns.toSorted(newest).map(campaignRow),
     'POST /campaigns': (_id, body: CreateCampaignInput) => {
