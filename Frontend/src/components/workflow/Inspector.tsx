@@ -1,7 +1,4 @@
 import type { Check, Sequence, Step } from '@agentry/shared';
-import { CircleAlert, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { stepName } from '../../lib/labels';
 import {
   canConnect,
   checks,
@@ -11,7 +8,10 @@ import {
   removeStep,
   updateStep,
   VARIABLES,
-} from '../../lib/workflow';
+} from '@agentry/shared/workflow';
+import { CircleAlert, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { stepName } from '../../lib/labels';
 import Button from '../ui/Button';
 import Dropdown from '../ui/Dropdown';
 import Input, { Textarea } from '../ui/Input';

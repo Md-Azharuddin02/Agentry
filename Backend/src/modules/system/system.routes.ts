@@ -1,15 +1,20 @@
 import type { SystemStatus } from '@agentry/shared';
 import { Router } from 'express';
+import { channels } from '../../channels/index.js';
+import type { ChannelStatus } from '../../channels/types.js';
 import { env, features } from '../../config/env.js';
 import { pool } from '../../db/pool.js';
+
+const off: ChannelStatus = { enabled: false, connected: false, error: null };
 
 function status(): SystemStatus {
   return {
     channels: {
-      discord: { enabled: features.discord, connected: false, error: null },
-      email: { enabled: features.emailOut, receiving: features.emailIn, connected: false, error: null },
+      discord: channels.discord?.status ?? off,
+      email: { ...(channels.email?.status ?? off), receiving: features.emailIn },
     },
-    ai: features.ai,
+    // Drafting and reading replies with Claude isn't built yet; keyword rules read replies.
+    ai: false,
   };
 }
 

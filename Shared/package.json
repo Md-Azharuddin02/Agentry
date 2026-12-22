@@ -3,12 +3,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./workflow": {
+      "types": "./src/workflow.ts",
+      "built": "./dist/workflow.js",
+      "default": "./src/workflow.ts"
+    }
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "typescript": "^7.1.2"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }

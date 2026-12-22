@@ -1,4 +1,5 @@
 import type { Step } from '@agentry/shared';
+import type { DistributiveOmit } from '@agentry/shared/workflow';
 import {
   BrainCircuit,
   CalendarCheck,
@@ -11,7 +12,6 @@ import {
   UserCog,
   Zap,
 } from 'lucide-react';
-import type { DistributiveOmit } from '../../lib/workflow';
 
 export type Group = 'Start and end' | 'Messages' | 'Timing and decisions' | 'Streamer';
 

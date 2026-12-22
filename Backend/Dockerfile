@@ -11,7 +11,7 @@ COPY Backend/package.json Backend/
 RUN pnpm install --frozen-lockfile --filter @agentry/backend...
 COPY Shared Shared
 COPY Backend Backend
-RUN pnpm --filter @agentry/backend build \
+RUN pnpm --filter @agentry/backend... build \
  && pnpm --filter @agentry/backend deploy --prod --legacy /out
 
 FROM node:24-alpine
@@ -21,4 +21,4 @@ COPY --from=build --chown=node:node /out ./
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://localhost:${PORT:-4000}/health || exit 1
-CMD ["node", "dist/index.js"]
+CMD ["node", "--conditions=built", "dist/index.js"]

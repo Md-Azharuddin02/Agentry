@@ -1,8 +1,8 @@
 import type { Step } from '@agentry/shared';
+import { checks, outputs } from '@agentry/shared/workflow';
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import { CircleAlert } from 'lucide-react';
 import { stepName } from '../../lib/labels';
-import { checks, outputs } from '../../lib/workflow';
 import { kindOf } from './stepTypes';
 
 export type StepNodeType = Node<{ step: Step; problems: number; path?: 'on' | 'off' }, 'step'>;

@@ -1,10 +1,11 @@
-import type { Check, Route, Sequence, Step, Target } from '@agentry/shared';
+import type { Check, Route, Sequence, Step, Target } from './index.js';
 
 // Pure rules for the workflow graph: the editor and the sample API both use them.
 // Steps are the nodes; `next`, `routes`, `yes` and `no` are the connections.
 
 export type StepType = Step['type'];
 export const MAX_STEPS = 50;
+export const DISCORD_MAX = 2000;
 export const VARIABLES = ['first_name', 'name', 'goal_link', 'campaign'];
 
 const ROUTES: [Route, string][] = [
@@ -114,7 +115,7 @@ export function sameBehaviour(a: Sequence, b: Sequence): boolean {
 }
 
 /** Steps that can be reached from `id`, including itself. */
-function reachable({ steps }: Sequence, id: string): Set<string> {
+export function reachable({ steps }: Sequence, id: string): Set<string> {
   const seen = new Set<string>();
   const visit = (stepId: string | undefined) => {
     const step = steps.find((s) => s.id === stepId);
@@ -211,6 +212,8 @@ export function findProblems(seq: Sequence): Problem[] {
     if (step.type === 'message') {
       if (!step.body.trim()) add('Write the message.', step.id);
       if (step.channel === 'email' && !step.subject?.trim()) add('Add an email subject.', step.id);
+      if (step.channel === 'discord' && step.body.length > DISCORD_MAX)
+        add('Shorten this to 2,000 characters, the most Discord allows.', step.id);
       for (const [, name = ''] of `${step.subject ?? ''} ${step.body}`.matchAll(/\{\{\s*(.*?)\s*\}\}/g))
         if (!VARIABLES.includes(name)) add(`{{${name}}} isn't a detail Agentry can fill in.`, step.id);
     }

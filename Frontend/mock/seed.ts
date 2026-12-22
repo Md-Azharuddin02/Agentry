@@ -10,7 +10,7 @@ import type {
   TimelineEvent,
   User,
 } from '@agentry/shared';
-import { openInEditor } from '../src/lib/workflow.ts';
+import { openInEditor } from '@agentry/shared/workflow';
 
 // Tables shaped like Backend/src/db/migrations, plus the fields the UI specification adds.
 export interface CampaignRecord {

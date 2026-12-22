@@ -20,6 +20,8 @@ Nothing here blocks local development, but each item blocks its integration phas
 | 0.8 | Anthropic Console account + API key                                                                  | Client                    | Phase 5 |
 | 0.9 | Cal.com account with the intro-call event                                                            | Client                    | Phase 6 |
 
+> **Dec 2026:** the code for Phases 1–4 is built and passes its tests on real Postgres. Still to do in Phase 4: a first live test with a real Brevo account, reply mailbox and Discord bot. Phase 5 (Claude) isn't started.
+
 ## Phase 1 — Foundation (2 d)
 
 | Task                                                                  | Done when                                               |

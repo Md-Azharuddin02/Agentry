@@ -1,4 +1,14 @@
 import type { Sequence, Step, WorkflowDetail } from '@agentry/shared';
+import {
+  arrange,
+  connect,
+  findProblems,
+  insertAfter,
+  newStep,
+  openInEditor,
+  type Scenario,
+  simulate,
+} from '@agentry/shared/workflow';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import {
   AlignCenterHorizontal,
@@ -16,16 +26,6 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMediaQuery } from '../../lib/useMediaQuery';
-import {
-  arrange,
-  connect,
-  findProblems,
-  insertAfter,
-  newStep,
-  openInEditor,
-  type Scenario,
-  simulate,
-} from '../../lib/workflow';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ConfirmDialog from '../ui/ConfirmDialog';

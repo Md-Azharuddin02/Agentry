@@ -1,8 +1,8 @@
 import type { Campaign, Target } from '@agentry/shared';
+import { outputs } from '@agentry/shared/workflow';
 import { Workflow } from 'lucide-react';
 import { Link } from 'react-router';
 import { countedSteps, stepName } from '../../lib/labels';
-import { outputs } from '../../lib/workflow';
 import EmptyState from '../ui/EmptyState';
 import { kindOf } from '../workflow/stepTypes';
 

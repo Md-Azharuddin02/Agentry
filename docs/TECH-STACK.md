@@ -44,7 +44,7 @@ Guiding rules:
 
 ### TypeScript everywhere
 
-The API contract (`docs/API.md`) lives as types in `Shared/src/index.ts`, and both the backend and the frontend import them. A change to a response shape becomes a compile error on both sides instead of a runtime bug. The package contains **types only**:
+The API contract (`docs/API.md`) lives as types in `Shared/src/index.ts`, and both the backend and the frontend import them. A change to a response shape becomes a compile error on both sides instead of a runtime bug. `Shared/src/workflow.ts` also holds the workflow rules both sides run; `pnpm build` compiles it for the production server, which starts with `--conditions=built`. Everything else in the package is **types only**:
 
 - every import is erased at compile time, so it needs no build step and adds nothing to the backend image;
 - runtime validation stays where untrusted data enters: zod at the HTTP boundary, on env vars and on AI output.

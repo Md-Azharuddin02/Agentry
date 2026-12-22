@@ -28,7 +28,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the domain model and flows.
 | 422  | AI draft could not be produced or failed validation              |
 | 502  | A channel or provider rejected the send                          |
 | 503  | Feature unavailable because it isn't configured (e.g. no AI key) |
-| 501  | Endpoint not built yet (scaffold stage only)                     |
+| 429  | Too many sign-in tries (10 per email and address in 15 minutes)  |
 | 500  | Unexpected server error (generic message; details in logs)       |
 
 ## Shared types
@@ -54,7 +54,7 @@ type Step = { id: string; position?: { x: number; y: number } } & (
   | { type: 'stop' }
 );
 
-type Sequence = { steps: Step[] }; // ≤ 50 steps; rules: findProblems() in Frontend/src/lib/workflow.ts
+type Sequence = { steps: Step[] }; // ≤ 50 steps; rules: findProblems() in Shared/src/workflow.ts
 
 type Counts = { total: number; completed: number; in_progress: number; needs_human: number; dropped: number };
 
@@ -107,7 +107,7 @@ Template variables usable in `subject`/`body`: `{{first_name}}`, `{{name}}`, `{{
 
 ### `GET /api/auth/me` → `{ id, email, name, role, organization }` · 401 if not signed in
 
-`organization` is its name. `role`: `admin | member`. Roles, and every endpoint below that mentions them, are proposed for the UI and not built in the backend yet.
+`organization` is its name. `role`: `admin | member`.
 
 ## Team
 
@@ -128,7 +128,7 @@ Admin only, except `GET /api/users`; members get 403 `FORBIDDEN`. **The backend 
 
 Ends their sessions right away. Their messages and comments keep their name; their campaigns are left without an owner.
 
-## Organization and notifications (proposed)
+## Organization and notifications
 
 - `GET /api/organization` → `{ name, timezone }`. `PATCH` takes any subset, admin only. `timezone` is an IANA name.
 - `GET /api/notifications` and `PUT /api/notifications` → `{ needs_reply, failures, connections, daily_summary }`, all booleans, for the signed-in user. Which emails Agentry sends them; the daily summary goes out at 9:00 in the organization's time zone.
@@ -268,9 +268,9 @@ Sets `active`, runs the chosen step now. 400 `Pick a step to continue from` for 
 Sends on the channel (emails threaded), records the message with `sent_by`, marks this enrollment's inbound messages handled. Does **not** resume the plan.
 → `{ ok: true }` · 502 `Couldn't send: <reason>`.
 
-## Dashboard and streamer profiles (proposed)
+## Dashboard and streamer profiles
 
-Added for the UI. The development sample API (`Frontend/mock/api.ts`) implements them; the backend does not yet, and needs `campaigns.owner_id` and a `comments` table. Types: `Shared/src/index.ts`.
+The development sample API (`Frontend/mock/api.ts`) answers these the same way. Types: `Shared/src/index.ts`.
 
 ### `GET /api/dashboard` → `Dashboard`
 
@@ -295,9 +295,9 @@ Any subset of `{ name, email, discord, notes }`. → `StreamerDetail` · 400 whe
 
 `{ "body": "…" }` → `Comment`. Internal: never sent to the streamer.
 
-## Workflows and execution logs (proposed)
+## Workflows and execution logs
 
-Added for the UI; same status as the section above. A campaign has one workflow in two versions: the **draft** being edited and the **published** one that streamers follow (`Campaign.sequence`). Needs `draft`, `published_at` and `edited_at` on `campaigns`.
+A campaign has one workflow in two versions: the **draft** being edited and the **published** one that streamers follow (`Campaign.sequence`).
 
 ### `GET /api/workflows` → `WorkflowRow[]`
 
@@ -336,14 +336,20 @@ Inbound messages, newest first, max 200. Without `all`, only unhandled ones (the
 
 ### `POST /hooks/goal/:token?source=cal.com`
 
-No session; the per-campaign `webhook_token` authenticates. Body: **any JSON**. Every string in the payload is matched against the emails and Discord ids of streamers in that campaign; matches move to `completed` with an event "Goal reached: confirmed by cal.com".
+No session; the per-campaign `webhook_token` authenticates. Body: **any JSON**. Every string in the payload is matched against the emails and Discord ids of streamers in that campaign; matches are marked done with an event "Goal reached: confirmed by cal.com".
 
 Cal.com example (`BOOKING_CREATED`):
 
 ```json
 { "triggerEvent": "BOOKING_CREATED", "payload": { "attendees": [{ "email": "ana@example.com", "name": "Ana" }] } }
 ```
-→ `200 { "matched": 1 }` · `404 { "error": { "code": "NOT_FOUND", "message": "Unknown webhook" } }`. Always 200 for a known token, even with 0 matches, so providers don't retry forever.
+→ `200 { "matched": 1 }` · `404 { "error": { "code": "NOT_FOUND", "message": "Unknown webhook" } }`. Always 200 for a known token, even with 0 matches, so providers don't retry forever. Cancelled and rejected Cal.com bookings match nobody.
+
+A match completes the streamer, unless a `check_goal` step is still ahead of them: then they jump to that step, its Yes path runs, and they complete when it ends.
+
+### `GET /hooks/unsubscribe/:token` and `POST /hooks/unsubscribe/:token`
+
+The link in every automated email. `GET` shows a page with a button; `POST` (that button, or a mail program's one-click unsubscribe) stops all outreach to the streamer and blocks later automated emails to them.
 
 ---
 
@@ -355,11 +361,12 @@ Cal.com example (`BOOKING_CREATED`):
 interface ChannelAdapter {
   status: { enabled: boolean; connected: boolean; error: string | null };
   start(onInbound: (msg: InboundMessage) => Promise<void>): Promise<void>;
+  stop(): Promise<void>;
   send(
     streamer: Streamer,
-    msg: { subject?: string; body: string; inReplyTo?: string },
+    msg: { subject?: string; body: string; inReplyTo?: string; unsubscribeUrl?: string },
   ): Promise<string /* external id */>;
-  // throws Error & { permanent: true } when retrying can't help (no address, DMs closed)
+  // throws PermanentSendError when retrying can't help (no address, DMs closed)
 }
 
 type InboundMessage = {
@@ -368,6 +375,8 @@ type InboundMessage = {
   externalId: string;
   email?: string;
   discordId?: string;
+  discordHandle?: string;
+  automatic?: boolean;
   subject?: string;
   inReplyTo?: string | null;
 };
@@ -376,8 +385,8 @@ type InboundMessage = {
 ### AI service
 
 ```ts
-draftSequence({ description, campaign }): Promise<Sequence>          // validated; throws {status: 422|503}
-classifyReply({ text, goal, lastOutbound }): Promise<{ intent: Intent; summary: string }>  // never throws; falls back to keyword rules
+draftSequence({ description, campaign }): Promise<Sequence>          // not built yet: the endpoint answers 503
+classifyReply({ text, automatic }): { intent: Intent; summary: string }  // built: keyword rules (Backend/src/ai/keywords.ts)
 ```
 
 ## Versioning

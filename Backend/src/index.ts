@@ -1,10 +1,15 @@
 import { createApp } from './app.js';
+import { startChannels, stopChannels } from './channels/index.js';
 import { env } from './config/env.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
+import { handleInbound } from './engine/inbound.js';
 import { startEngine } from './engine/index.js';
+import { seedAdmin } from './modules/auth/auth.routes.js';
 
 await migrate();
+await seedAdmin();
+await startChannels(handleInbound);
 
 const server = createApp().listen(env.PORT, () => console.log(`agentry api listening on :${env.PORT}`));
 const engine = env.ENGINE === 'on' ? startEngine() : undefined;
@@ -12,12 +17,12 @@ const engine = env.ENGINE === 'on' ? startEngine() : undefined;
 // Render sends SIGTERM on deploy: stop taking work, let in-flight requests finish, close the pool.
 async function shutdown(signal: string) {
   console.log(`${signal} received, shutting down`);
-  engine?.stop();
-  server.close(async () => {
-    await pool.end();
-    process.exit(0);
-  });
-  setTimeout(() => process.exit(1), 10_000).unref();
+  setTimeout(() => process.exit(1), 25_000).unref(); // Render waits 30 s
+  server.close();
+  await engine?.stop();
+  await stopChannels();
+  await pool.end();
+  process.exit(0);
 }
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));

@@ -33,6 +33,8 @@ services:
       - fromGroup: agentry-common
       - key: DATABASE_URL # Neon "main" branch
         sync: false
+      - key: PUBLIC_URL # where the app is opened, e.g. https://app.example.com
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
@@ -70,6 +72,13 @@ services:
     envVars:
       - fromGroup: agentry-common
       - key: DATABASE_URL # Neon "staging" branch: never share data with production
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      # Staging only messages the people listed here; empty means nobody.
+      - key: TEST_RECIPIENTS_ONLY
+        value: "true"
+      - key: TEST_RECIPIENTS
         sync: false
       - key: ADMIN_EMAIL
         sync: false

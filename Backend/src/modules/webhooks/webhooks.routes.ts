@@ -1,5 +1,63 @@
-import { Router } from 'express';
-import { notImplemented } from '../../http/errors.js';
+import { Router, urlencoded } from 'express';
+import { many, one, pool } from '../../db/pool.js';
+import { reachGoal, setStatus } from '../../engine/progress.js';
+import { AppError } from '../../http/errors.js';
 
-// No session: the per-campaign token in the URL is the credential (ARCHITECTURE.md §6.3).
-export const webhooksRoutes = Router().post('/goal/:token', notImplemented);
+/** Every string anywhere in the payload, so any booking or form tool works. */
+function strings(value: unknown): string[] {
+  if (typeof value === 'string') return [value.trim().toLowerCase()];
+  return value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
+}
+
+const page = (title: string, body: string) => `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title>
+<body style="font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:15vh auto;padding:0 1rem;color:#20242b">
+<h1 style="font-size:1.5rem">${title}</h1>${body}</body></html>`;
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// No session: the token in the URL is the credential (ARCHITECTURE.md §6.3).
+export const webhooksRoutes = Router()
+  .post('/goal/:token', urlencoded({ extended: false }), async (req, res) => {
+    const campaign = await one<{ id: number }>('SELECT id FROM campaigns WHERE webhook_token = $1', [req.params.token]);
+    if (!campaign) throw new AppError('NOT_FOUND', 'Unknown webhook');
+    // Cal.com can send these to the same address; they aren't bookings.
+    const cancelled = /CANCELLED|REJECTED/.test(String(req.body?.triggerEvent ?? ''));
+    const matches = cancelled
+      ? []
+      : await many<{ id: number }>(
+          `SELECT e.id FROM enrollments e JOIN streamers s ON s.id = e.streamer_id
+           WHERE e.campaign_id = $1 AND (s.email = ANY($2) OR s.discord_id = ANY($2))`,
+          [campaign.id, [...new Set(strings(req.body))]],
+        );
+    const source = typeof req.query.source === 'string' ? req.query.source.slice(0, 40) : '';
+    for (const { id } of matches) await reachGoal(id, `Goal reached: confirmed by ${source || 'your booking tool'}`);
+    res.json({ matched: matches.length });
+  })
+  // Opening the link only asks: mail scanners open links too.
+  .get('/unsubscribe/:token', (_req, res) => {
+    res.send(
+      page(
+        'Unsubscribe',
+        '<p>Stop getting these messages?</p><form method="post"><button style="font:inherit;padding:.5rem 1rem">Unsubscribe</button></form>',
+      ),
+    );
+  })
+  .post('/unsubscribe/:token', async (req, res) => {
+    const { token } = req.params;
+    const streamer = UUID.test(token)
+      ? await one<{ id: number }>(
+          'UPDATE streamers SET unsubscribed_at = coalesce(unsubscribed_at, now()) WHERE unsubscribe_token = $1 RETURNING id',
+          [token],
+        )
+      : undefined;
+    if (streamer) {
+      const { rows } = await pool.query<{ id: number }>(
+        "SELECT id FROM enrollments WHERE streamer_id = $1 AND status IN ('active', 'needs_human')",
+        [streamer.id],
+      );
+      for (const { id } of rows) await setStatus(id, 'stopped', 'Stopped: they unsubscribed');
+    }
+    // The same answer for an unknown link, so it can't be used to test tokens.
+    res.send(page("You're unsubscribed", "<p>You won't get any more of these messages.</p>"));
+  });

@@ -1,5 +1,5 @@
 // API contract shared by Backend and Frontend (docs/API.md).
-// Types only: every import is erased at compile time, so this package needs no build step.
+// Types only. Workflow rules that both sides run live in workflow.ts.
 
 // ---------- errors ----------
 export type ErrorCode =
@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  | 'RATE_LIMITED'
   | 'AI_UNAVAILABLE'
   | 'AI_DRAFT_FAILED'
   | 'CHANNEL_ERROR'
