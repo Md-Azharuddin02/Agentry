@@ -1,8 +1,9 @@
 import type { InboxItem } from '@agentry/shared';
-import { Check, Inbox as InboxIcon, Mail, MessageSquare } from 'lucide-react';
+import { Check, Inbox as InboxIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import PageHeader from '../components/layout/PageHeader';
+import Avatar from '../components/ui/Avatar';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
@@ -16,10 +17,9 @@ import { useFilters } from '../lib/useFilters';
 
 function Reply({ item, onHandled }: { item: InboxItem; onHandled: () => Promise<void> }) {
   const { busy, run } = useAction();
-  const Icon = item.channel === 'email' ? Mail : MessageSquare;
   return (
     <li>
-      <Icon size={16} aria-hidden className="muted" />
+      <Avatar id={item.streamer_id} name={item.name} />
       <div>
         <div className="timeline-head">
           <Link className="link" to={`/streamers/${item.streamer_id}`}>
@@ -64,7 +64,10 @@ const PAGE = 25;
 export default function Inbox() {
   const filters = useFilters();
   const all = filters.get('all') === '1';
-  const { data, error, reload, retry } = useApi<InboxItem[]>(all ? '/inbox?all=1' : '/inbox', 30_000);
+  const { data, error, reload, retry } = useApi<InboxItem[]>(all ? '/inbox?all=1' : '/inbox', {
+    pollMs: 30_000,
+    keep: true,
+  });
   const [shown, setShown] = useState(PAGE);
   return (
     <>

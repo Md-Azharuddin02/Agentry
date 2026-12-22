@@ -117,39 +117,41 @@ export default function Team() {
       />
       <section className="stack" aria-labelledby="permissions">
         <h2 id="permissions">Permissions</h2>
-        <div className="panel table-scroll">
-          <table className="table">
-            <caption className="sr-only">What each role can do</caption>
-            <thead>
-              <tr>
-                <th scope="col">Can do</th>
-                {Object.values(roles).map((label) => (
-                  <th key={label} scope="col">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {permissions.map(([what, allowed]) => (
-                <tr key={what}>
-                  <td className="wrap">{what}</td>
-                  {(Object.keys(roles) as Role[]).map((role) => (
-                    <td key={role}>
-                      <span className="permission">
-                        {allowed[role] ? (
-                          <Check size={16} aria-hidden className="tone-success" />
-                        ) : (
-                          <Minus size={16} aria-hidden className="muted" />
-                        )}
-                        {allowed[role] ? 'Yes' : 'No'}
-                      </span>
-                    </td>
+        <div className="panel">
+          <div className="table-scroll">
+            <table className="table">
+              <caption className="sr-only">What each role can do</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Can do</th>
+                  {Object.values(roles).map((label) => (
+                    <th key={label} scope="col">
+                      {label}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {permissions.map(([what, allowed]) => (
+                  <tr key={what}>
+                    <td className="wrap">{what}</td>
+                    {(Object.keys(roles) as Role[]).map((role) => (
+                      <td key={role}>
+                        <span className="permission">
+                          {allowed[role] ? (
+                            <Check size={16} aria-hidden className="tone-success" />
+                          ) : (
+                            <Minus size={16} aria-hidden className="muted" />
+                          )}
+                          {allowed[role] ? 'Yes' : 'No'}
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
       {adding && (

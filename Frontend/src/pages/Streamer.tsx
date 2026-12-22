@@ -10,7 +10,7 @@ import { useApi } from '../lib/useApi';
 
 export default function Streamer() {
   const { id = '' } = useParams();
-  const { data: streamer, error, reload, retry } = useApi<StreamerDetail>(`/streamers/${id}`, 30_000);
+  const { data: streamer, error, reload, retry } = useApi<StreamerDetail>(`/streamers/${id}`, { pollMs: 30_000 });
   const { data: users = [] } = useApi<User[]>('/users');
 
   if (!streamer) {
@@ -29,7 +29,7 @@ export default function Streamer() {
   return (
     <>
       <PageHeader title={streamer.name} description="Profile, conversation and outreach controls." />
-      <div className="split">
+      <div className="split fill">
         <div className="stack">
           {/* Contact edits can change which channels are available. */}
           <Composer

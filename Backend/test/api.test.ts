@@ -173,7 +173,30 @@ test('campaign, workflow, import and profile, end to end', async () => {
   assert.equal(list[0].webhook_token, undefined, 'the list never shows webhook addresses');
   assert.equal((await admin('GET', `${at}/enrollments`)).body.length, 2);
   assert.equal((await admin('GET', '/workflows')).body.length, 1);
-  assert.equal((await admin('GET', '/dashboard')).body.activity.length, 2);
+  await pool.query(
+    `INSERT INTO messages (enrollment_id, streamer_id, channel, direction, status, body, created_at)
+     SELECT e.id, e.streamer_id, 'email', x.direction, x.status, 'x', now() - x.ago FROM (SELECT * FROM enrollments ORDER BY id LIMIT 1) e,
+       (VALUES ('out', 'sent', interval '0'), ('out', 'failed', interval '0'), ('in', 'sent', interval '0'), ('out', 'sent', interval '40 days'))
+         x(direction, status, ago)`,
+  );
+  await pool.query(
+    `UPDATE enrollments SET status = 'completed', goal_at = now() WHERE id = (SELECT min(id) FROM enrollments)`,
+  );
+  const { body: board } = await admin('GET', '/dashboard');
+  assert.deepEqual(board.funnel, { contacted: 1, replied: 1, converted: 1 });
+  assert.deepEqual([board.started, board.pending], [1, 0]);
+  assert.equal(board.daily.length, 7, 'quiet days are included');
+  const { day, ...today } = board.daily[6];
+  assert.match(day, /^\d{4}-\d\d-\d\d$/);
+  assert.deepEqual(today, { sent: 1, replies: 1, conversions: 1 }, 'today is last; failures do not count');
+  const month = (await admin('GET', '/dashboard?days=30')).body.daily;
+  assert.equal(month.length, 30);
+  assert.equal(
+    month.reduce((n: number, d: { sent: number }) => n + d.sent, 0),
+    1,
+    'older messages are left out',
+  );
+  assert.equal((await admin('GET', '/dashboard?days=9999')).body.daily.length, 7, 'only offered ranges are used');
   assert.equal((await admin('POST', `${at}/draft`, { description: 'x' })).status, 503);
 });
 

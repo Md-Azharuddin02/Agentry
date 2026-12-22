@@ -13,7 +13,7 @@ import { useApi } from '../lib/useApi';
 
 export default function Execution() {
   const { id = '' } = useParams();
-  const { data, error, reload, retry } = useApi<ExecutionDetail>(`/executions/${id}`, 30_000);
+  const { data, error, reload, retry } = useApi<ExecutionDetail>(`/executions/${id}`, { pollMs: 30_000 });
   const { ask, dialog } = useRetry(reload);
   const back = (
     <Link className="link" to="/logs">

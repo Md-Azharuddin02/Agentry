@@ -280,12 +280,14 @@ Sends on the channel (emails threaded), records the message with `sent_by`, mark
 
 The development sample API (`Frontend/mock/api.ts`) answers these the same way. Types: `Shared/src/index.ts`.
 
-### `GET /api/dashboard` → `Dashboard`
+### `GET /api/dashboard?days=7|14|30` → `Dashboard`
 
-`{ active_campaigns, contacted, pending, conversions, activity: Activity[], failures: FailedExecution[] }`
+`{ active_campaigns, daily: DayActivity[], funnel: { contacted, replied, converted }, pending, started, failures: FailedExecution[] }`. Without a valid `days`: 7.
 
-- `contacted`: streamers sent at least one message. `pending`: enrollments contacted, still active, no reply yet. `conversions`: completed enrollments.
-- `activity`: latest 12 messages and events. `failures`: every `failed` enrollment with its error. Retry = `POST /api/enrollments/:id/resume`.
+- `daily`: messages sent, replies and goals reached per day, today last, in the organization's time zone.
+- `funnel`: streamers messaged in the range, and how many of those replied and reached the goal in it.
+- `started`: all outreach with at least one message sent. `pending`: the part still going with no reply. Neither depends on the range.
+- `failures`: every `failed` enrollment with its error. Retry = `POST /api/enrollments/:id/resume`.
 
 ### `GET /api/streamers` → `StreamerRow[]`
 

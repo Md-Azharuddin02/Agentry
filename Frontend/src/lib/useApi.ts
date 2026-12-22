@@ -1,39 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useToast } from '../components/ui/Toast';
-import { api } from './api';
+import { clear, load, stateOf, watch } from './requests';
 
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
-/** Loads `path` and keeps it fresh. A failed refresh keeps showing the data already on screen. */
-export function useApi<T>(path: string, pollMs?: number) {
-  const [state, setState] = useState<{ path: string; data?: T; error?: string }>({ path });
-  const latest = useRef(0);
+interface Options {
+  /** Refresh this often, in milliseconds, while the tab is visible. */
+  pollMs?: number;
+  /** Show the last answer at once when this page is opened again, then refresh. Not for data copied into a form: saving it would undo newer changes. */
+  keep?: boolean;
+}
 
-  const reload = useCallback(async () => {
-    const request = ++latest.current;
-    try {
-      const data = await api<T>(path);
-      if (request === latest.current) setState({ path, data });
-    } catch (e) {
-      if (request !== latest.current) return;
-      setState((s) => (s.path === path && s.data !== undefined ? s : { path, error: errorMessage(e) }));
-    }
-  }, [path]);
+/** Loads `path` and keeps it fresh. Components using the same path share one request. A failed refresh keeps showing the data already on screen. */
+export function useApi<T>(path: string, { pollMs, keep = false }: Options = {}) {
+  const state = useSyncExternalStore(
+    useCallback((onChange) => watch(path, keep, onChange), [path, keep]),
+    () => stateOf(path),
+  );
+  const data = state.data as T | undefined;
+  const error = state.error === undefined ? undefined : errorMessage(state.error);
 
   useEffect(() => {
-    reload();
-    const timer = pollMs ? setInterval(() => !document.hidden && reload(), pollMs) : undefined;
-    return () => {
-      clearInterval(timer);
-      latest.current++; // drop answers for the previous path
-    };
-  }, [reload, pollMs]);
+    load(path, { join: true });
+    const timer = pollMs ? setInterval(() => !document.hidden && load(path, { join: true }), pollMs) : undefined;
+    return () => clearInterval(timer);
+  }, [path, pollMs]);
 
+  const reload = useCallback(() => load(path), [path]);
   const retry = () => {
-    setState({ path });
+    clear(path);
     reload();
   };
-  const { data, error }: { data?: T; error?: string } = state.path === path ? state : {};
   return { data, error, loading: data === undefined && !error, reload, retry };
 }
 

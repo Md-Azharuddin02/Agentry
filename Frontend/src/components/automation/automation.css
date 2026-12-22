@@ -6,6 +6,11 @@
   display: block;
   max-width: 260px;
 }
+@media (max-width: 1500px) {
+  .table .error-cell {
+    max-width: 130px;
+  }
+}
 .execution {
   margin: 0;
   padding: var(--s2) 0;
@@ -15,7 +20,7 @@
 .execution > li {
   position: relative;
   display: grid;
-  grid-template-columns: 148px 16px minmax(0, 1fr);
+  grid-template-columns: 164px 16px minmax(0, 1fr);
   gap: var(--s3);
   padding: var(--s2) var(--s4);
 }

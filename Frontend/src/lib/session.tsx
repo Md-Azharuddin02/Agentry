@@ -1,6 +1,6 @@
 import type { CurrentUser } from '@agentry/shared';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
-import { Navigate, useLocation } from 'react-router';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { Navigate, Outlet, useLocation } from 'react-router';
 import LoadState from '../components/ui/LoadState';
 import { useApi } from './useApi';
 
@@ -15,7 +15,7 @@ export function useSession() {
 export const useUser = () => useSession().user;
 
 /** Shows the app only when signed in, and returns to it after signing in again. */
-export function RequireUser({ children }: { children: ReactNode }) {
+export function RequireUser() {
   const { data: user, error, reload, retry } = useApi<CurrentUser>('/auth/me');
   const [signedOut, setSignedOut] = useState(false);
   useEffect(() => {
@@ -32,5 +32,9 @@ export function RequireUser({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  return <UserContext value={{ user, refresh: reload }}>{children}</UserContext>;
+  return (
+    <UserContext value={{ user, refresh: reload }}>
+      <Outlet />
+    </UserContext>
+  );
 }

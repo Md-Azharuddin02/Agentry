@@ -2,16 +2,18 @@ import { type ReactNode, useEffect } from 'react';
 
 interface PageHeaderProps {
   title: string;
-  description?: string;
+  /** Browser tab title, when it should differ from the heading. */
+  tabTitle?: string;
+  description?: ReactNode;
   /** Buttons; at most one primary. */
   actions?: ReactNode;
 }
 
 /** The page's only h1. Also sets the browser tab title. */
-export default function PageHeader({ title, description, actions }: PageHeaderProps) {
+export default function PageHeader({ title, tabTitle = title, description, actions }: PageHeaderProps) {
   useEffect(() => {
-    document.title = `${title} · Agentry`;
-  }, [title]);
+    document.title = `${tabTitle} · Agentry`;
+  }, [tabTitle]);
   return (
     <div className="page-header">
       <div>

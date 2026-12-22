@@ -24,7 +24,7 @@ const tabs = [
 export default function Campaign() {
   const { id = '', tab } = useParams();
   const navigate = useNavigate();
-  const { data: campaign, error, reload, retry } = useApi<CampaignData>(`/campaigns/${id}`, 30_000);
+  const { data: campaign, error, reload, retry } = useApi<CampaignData>(`/campaigns/${id}`, { pollMs: 30_000 });
   const [importing, setImporting] = useState(false);
   // Remounts the streamer list so an import shows up at once.
   const [imports, setImports] = useState(0);

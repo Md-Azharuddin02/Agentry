@@ -2,6 +2,7 @@ import type { LoginInput, User } from '@agentry/shared';
 import { CircleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { Brand } from '../components/layout/AppSidebar';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import { api } from '../lib/api';
@@ -38,7 +39,7 @@ export default function Login() {
     <main className="login">
       <form className="panel panel-body" onSubmit={submit} noValidate>
         <div>
-          <span className="brand">Agentry</span>
+          <Brand />
           <h1>Sign in</h1>
         </div>
         {__SAMPLE_DATA__ && (

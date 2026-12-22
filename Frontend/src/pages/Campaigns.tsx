@@ -19,7 +19,7 @@ import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 
 export default function Campaigns() {
-  const { data, error, loading, reload, retry } = useApi<CampaignRow[]>('/campaigns', 30_000);
+  const { data, error, loading, reload, retry } = useApi<CampaignRow[]>('/campaigns', { pollMs: 30_000, keep: true });
   const { data: users = [] } = useApi<User[]>('/users');
   const filters = useFilters();
   const { ask, dialog } = useCampaignActions(reload);
@@ -48,7 +48,7 @@ export default function Campaigns() {
           </Button>
         }
       />
-      <div className="stack">
+      <div className="stack fill">
         <div className="toolbar">
           <Input
             label="Search campaigns"

@@ -64,11 +64,13 @@
 }
 .metrics dd {
   margin: 0;
-  font: var(--type-section);
+  font: var(--type-page);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 .rows {
+  position: relative; /* keeps screen-reader text inside when the list scrolls */
   margin: 0;
   padding: 0;
   list-style: none;
@@ -166,6 +168,7 @@
 }
 .rows > li > div:not([class]) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s1);
 }
 .message-in {

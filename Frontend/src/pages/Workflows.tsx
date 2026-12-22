@@ -21,7 +21,7 @@ const versions: Record<string, { label: string; tone: Tone }> = {
 const versionOf = (w: WorkflowRow) => (!w.published_at ? 'none' : w.has_changes ? 'changed' : 'published');
 
 export default function Workflows() {
-  const { data, error, loading, retry } = useApi<WorkflowRow[]>('/workflows', 30_000);
+  const { data, error, loading, retry } = useApi<WorkflowRow[]>('/workflows', { pollMs: 30_000, keep: true });
   const filters = useFilters();
   const query = filters.get('q').trim().toLowerCase();
   const version = filters.get('version');
@@ -31,7 +31,7 @@ export default function Workflows() {
   return (
     <>
       <PageHeader title="Workflows" description="The automated steps each campaign follows." />
-      <div className="stack">
+      <div className="stack fill">
         <div className="toolbar">
           <Input
             label="Search workflows"

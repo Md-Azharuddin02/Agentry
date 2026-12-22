@@ -12,8 +12,8 @@ envVarGroups:
         value: "true"
       - key: SMTP_HOST
         value: in-v3.mailjet.com
-      - key: SMTP_PORT
-        value: "587"
+      - key: SMTP_PORT # Render's free plan blocks 25, 465 and 587
+        value: "2525"
       - key: IMAP_HOST
         value: imap.gmail.com
       - key: IMAP_PORT

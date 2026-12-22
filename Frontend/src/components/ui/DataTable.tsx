@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, CircleAlert } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { pageOf, type SortDirection, type SortValue, sortRows } from '../../lib/table';
 import Button from './Button';
 import EmptyState from './EmptyState';
@@ -48,6 +48,7 @@ export default function DataTable<T>({
 }: DataTableProps<T>) {
   const [sort, setSort] = useState<{ key: string; direction: SortDirection }>();
   const [requestedPage, setPage] = useState(0);
+  const scroller = useRef<HTMLElement>(null);
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string | number>>(new Set());
 
   if (error) {
@@ -85,7 +86,7 @@ export default function DataTable<T>({
   };
 
   return (
-    <div className="panel" aria-busy={loading}>
+    <div className="panel table-panel" aria-busy={loading}>
       {bulkActions && !loading && selected.length > 0 && (
         <div className="bulk-bar">
           <span role="status">{selected.length} selected</span>
@@ -96,7 +97,7 @@ export default function DataTable<T>({
         </div>
       )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need focus here to scroll sideways */}
-      <section className="table-scroll" aria-label={`${label} table`} tabIndex={0}>
+      <section ref={scroller} className="table-scroll" aria-label={`${label} table`} tabIndex={0}>
         <table className="table">
           <caption className="sr-only">{loading ? `Loading ${label.toLowerCase()}` : label}</caption>
           <thead>
@@ -172,7 +173,16 @@ export default function DataTable<T>({
         </table>
       </section>
       {!loading && pageCount > 1 && (
-        <Pagination page={page} pageCount={pageCount} pageSize={pageSize} total={rows.length} onPage={setPage} />
+        <Pagination
+          page={page}
+          pageCount={pageCount}
+          pageSize={pageSize}
+          total={rows.length}
+          onPage={(next) => {
+            setPage(next);
+            scroller.current?.scrollTo({ top: 0 });
+          }}
+        />
       )}
     </div>
   );

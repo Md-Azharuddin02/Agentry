@@ -15,8 +15,8 @@ import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 
 export default function ExecutionLogs() {
-  const { data, error, loading, reload, retry } = useApi<ExecutionRow[]>('/executions', 30_000);
-  const { data: campaigns = [] } = useApi<CampaignRow[]>('/campaigns');
+  const { data, error, loading, reload, retry } = useApi<ExecutionRow[]>('/executions', { pollMs: 30_000, keep: true });
+  const { data: campaigns = [] } = useApi<CampaignRow[]>('/campaigns', { keep: true });
   const filters = useFilters();
   const { ask, dialog } = useRetry(reload);
 
@@ -35,7 +35,7 @@ export default function ExecutionLogs() {
   return (
     <>
       <PageHeader title="Execution logs" description="What each workflow did for each streamer, and what failed." />
-      <div className="stack">
+      <div className="stack fill">
         <div className="toolbar">
           <Input
             label="Search executions"

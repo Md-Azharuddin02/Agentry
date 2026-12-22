@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { useUser } from '../../lib/session';
 import { useAction } from '../../lib/useApi';
 import PasswordDialog from '../settings/PasswordDialog';
+import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 
 export default function AccountBar() {
@@ -16,9 +17,12 @@ export default function AccountBar() {
   };
   return (
     <div className="account">
+      <Avatar id={user.id} name={user.name} />
       <div>
-        <div className="truncate">{user.name}</div>
-        <div className="note truncate">{user.email}</div>
+        <div className="account-name truncate">{user.name}</div>
+        <div className="note truncate" title={user.email}>
+          {user.role === 'admin' ? 'Admin' : 'Member'}
+        </div>
       </div>
       <Button
         variant="ghost"

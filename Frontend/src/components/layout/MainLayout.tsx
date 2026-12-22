@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router';
+import ErrorBoundary from '../ui/ErrorBoundary';
+import LoadState from '../ui/LoadState';
 import AppHeader from './AppHeader';
 import AppSidebar from './AppSidebar';
 
@@ -12,8 +14,12 @@ export default function MainLayout() {
   useEffect(() => {
     if (!opened) return;
     main.current?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    main.current?.scrollTo(0, 0); // desktop
+    window.scrollTo(0, 0); // smaller screens
   }, [pathname]);
+  useEffect(() => {
+    import('../../pages/rest').catch(() => {}); // ready before the first click; opening a page tries again
+  }, []);
   return (
     <div className="shell">
       <a href="#main" className="skip-link">
@@ -22,7 +28,11 @@ export default function MainLayout() {
       <AppSidebar />
       <AppHeader />
       <main ref={main} id="main" tabIndex={-1}>
-        <Outlet />
+        <ErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<LoadState what="this page" onRetry={() => location.reload()} />}>
+            <Outlet />
+          </Suspense>
+        </ErrorBoundary>
       </main>
     </div>
   );

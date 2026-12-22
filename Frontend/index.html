@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Agentry</title>
+    <script>
+      // Every page waits for this answer, so ask before the app's code arrives. Not on the sign-in page: the
+      // browser would hand the old "signed out" answer to the first page after signing in.
+      if (location.pathname !== '/login') {
+        const link = document.createElement('link');
+        Object.assign(link, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: '/api/auth/me' });
+        document.head.append(link);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
