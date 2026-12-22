@@ -5,6 +5,7 @@ import { z } from 'zod';
 const STATUS: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
   AI_DRAFT_FAILED: 422,

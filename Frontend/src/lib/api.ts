@@ -18,6 +18,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     credentials: 'same-origin',
     headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  }).catch(() => {
+    throw new ApiRequestError(0, 'INTERNAL', "Can't reach the server. Check your connection and try again.");
   });
   const data: unknown = await res.json().catch(() => null);
   if (res.ok) return data as T;

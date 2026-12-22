@@ -29,7 +29,9 @@ The product replaces the spreadsheet and the manual nudging with a system that *
 | F9  | Team accounts (email + password), teammates can be added.                                                                                         | agency team                                                                                    |
 | F10 | Pause / resume a campaign; stop / resume / mark-done a single streamer; reply by hand from the app.                                               | humans stay in control                                                                         |
 
-**Out of scope (v1):** SMS (explicitly deferred; the channel layer leaves room for it), multi-tenant SaaS/billing, role-based permissions, reporting exports.
+**Out of scope (v1):** SMS (explicitly deferred; the channel layer leaves room for it), multi-tenant SaaS/billing, reporting exports.
+
+**Added by the UI specification (Dec 2026), not yet in the backend or schema:** free-form workflow canvas with draft and published versions, and condition, status-update and booking-check steps; campaign owner; internal team comments; execution logs with retry; notifications; organization settings; team permissions. Those already built in the UI have a proposed contract in [API.md](API.md); each still needs its schema and engine design. Until then the UI runs them on development-only sample data.
 
 ### 2.2 Non-functional
 
@@ -153,23 +155,27 @@ events(id PK, enrollment_id FK, text, created_at)
 
 ## 5. The plan (sequence) model
 
-A plan is an **ordered list of steps** stored as JSON on the campaign. The same structure is produced by the builder and by the AI, so "describe, then tweak" needs no conversion.
+A plan (called a **workflow** in the UI) is a set of steps stored as JSON on the campaign, each naming the steps it leads to. The editor draws it as a canvas; the AI produces the same structure, so "describe, then tweak" needs no conversion.
 
-| Step      | Fields                                                                                                                                   | Behaviour                                       |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `message` | `channel` (discord/email), `subject` (email), `body` with `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`, optional `next` | Send, then continue                             |
-| `wait`    | `days` (fractional allowed), optional `next`                                                                                             | Sleep; **a reply ends the wait early**          |
-| `branch`  | `routes`: `interested`, `question`, `not_interested`, `no_reply`, `other` → step id or `end`                                             | Route on the latest reply since the last branch |
-| `stop`    | —                                                                                                                                        | End the plan                                    |
+| Step            | Fields                                                                                                                          | Behaviour                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `trigger`       | `next`                                                                                                                          | Where every streamer starts; exactly one                              |
+| `message`       | `channel` (discord/email), `subject` (email), `body` with `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`, `next` | Send, then continue                                                   |
+| `wait`          | `days` (fractional allowed), `next`                                                                                             | Sleep; **a reply ends the wait early**                                |
+| `branch`        | `routes`: `interested`, `question`, `not_interested`, `no_reply`, `other` → step id                                             | Route on the AI's reading of the latest reply since the last branch   |
+| `condition`     | `check`: `replied`, `has_discord`, `has_email`; `yes`, `no`                                                                     | Route on a fact about the streamer                                    |
+| `check_goal`    | `yes`, `no`                                                                                                                     | Route on whether the booking or form has come in                      |
+| `update_status` | `status`: `needs_human`, `completed`, `stopped`; `next` for `needs_human`                                                       | Set the status. `needs_human` pauses until resumed; the others finish |
+| `stop`          | —                                                                                                                               | End the plan                                                          |
 
-Rules (enforced on every save, including AI drafts):
+Rules (checked on publish; drafts may be unfinished). `Frontend/src/lib/workflow.ts` implements them; the backend must enforce the same ones:
 
-- Steps run top-to-bottom unless `next` names another step. Each message/wait offers a **"Then…"** choice so a branch path doesn't fall into the next path.
-- **Jumps may only go forward.** Every plan is therefore finite (no infinite nudging loops), and "one automated send per step" is a valid DB constraint.
-- All referenced steps must exist; at least one message.
-- Editing a live plan is allowed; streamers sitting on a deleted step move to `needs_human`.
+- **No loops.** Every plan is therefore finite (no infinite nudging), and "one automated send per step" is a valid DB constraint.
+- Every way out of a step is connected, every step can be reached, and there is at least one message.
+- Editing never affects streamers until **publish**. Then streamers sitting on a deleted step move to `needs_human`.
+- AI drafts may be a plain list without a trigger: steps run top to bottom unless `next` says otherwise, and `end` means stop. The editor makes these connections explicit when it opens one.
 
-Example — "Discord first, wait 2 days, then email; if they say yes send the booking link":
+Example (an AI draft) — "Discord first, wait 2 days, then email; if they say yes send the booking link":
 
 ```json
 {
@@ -220,7 +226,7 @@ Example — "Discord first, wait 2 days, then email; if they say yes send the bo
 
 ### 6.4 Describe-it
 
-Team types a description → `POST /campaigns/:id/draft` → Claude returns a plan through **structured outputs** constrained to the step schema → the server validates it with the same rules as a manual save → returned to the builder **unsaved**. The human reviews, edits, saves.
+Team types a description → `POST /campaigns/:id/draft` → Claude returns a plan through **structured outputs** constrained to the step schema → the server validates it with the same rules as a manual save → returned to the builder **unsaved**. The human reviews, edits, publishes.
 
 ## 7. Cross-cutting concerns
 
@@ -258,7 +264,7 @@ Team types a description → `POST /campaigns/:id/draft` → Claude returns a pl
 
 - `GET /health` → DB reachability + each channel's connection state and last error.
 - Structured logs to Render's log stream; engine errors include enrollment id.
-- In-app: Team → Connections shows channel status; per-streamer timeline shows every automated action and failure.
+- In-app: Settings → Connections shows channel status; per-streamer timeline shows every automated action and failure.
 
 ## 8. Trade-offs
 
@@ -280,7 +286,7 @@ Team types a description → `POST /campaigns/:id/draft` → Claude returns a pl
 - Multiple API instances → run the engine as its own worker service (module already isolated).
 - Email volume / deliverability → dedicated sending domain, paid provider with inbound webhooks.
 - SMS → add an `sms` channel adapter (e.g. Twilio); plan step `channel` enum gains `sms`.
-- Roles/permissions, Google SSO, audit export, per-campaign quiet hours and send windows.
+- Google SSO, audit export, per-campaign quiet hours and send windows.
 - IMAP polling → IMAP IDLE for second-level reply latency.
 
 ## 9. Risks

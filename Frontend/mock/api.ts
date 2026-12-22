@@ -1,0 +1,688 @@
+import type {
+  Activity,
+  Campaign,
+  CampaignRow,
+  Channel,
+  CommentInput,
+  CreateCampaignInput,
+  CreateUserInput,
+  CurrentUser,
+  Dashboard,
+  EnrollmentRow,
+  ErrorCode,
+  ExecutionDetail,
+  ExecutionRow,
+  ImportInput,
+  ImportResult,
+  InboxItem,
+  Message,
+  NotificationSettings,
+  Ok,
+  Organization,
+  ReplyInput,
+  ResumeInput,
+  Sequence,
+  StreamerDetail,
+  StreamerRow,
+  SystemStatus,
+  UpdateCampaignInput,
+  UpdateStreamerInput,
+  UpdateUserInput,
+  User,
+  WorkflowDetail,
+  WorkflowRow,
+} from '@agentry/shared';
+import { findProblems, firstStep, inOrder, MAX_STEPS, openInEditor, sameBehaviour } from '../src/lib/workflow.ts';
+import { type CampaignRecord, createDb, type EnrollmentRecord, type StreamerRecord } from './seed.ts';
+
+/**
+ * Development-only sample API (docs/API.md). vite.config.ts serves it in place of the backend.
+ * Data lives in memory and resets when the dev server restarts. Nothing is ever sent.
+ */
+export interface Result {
+  status: number;
+  body: unknown;
+}
+
+class Failure extends Error {
+  status: number;
+  code: ErrorCode;
+  constructor(status: number, code: ErrorCode, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+const invalid = (message: string) => new Failure(400, 'VALIDATION_ERROR', message);
+const missing = (what: string) => new Failure(404, 'NOT_FOUND', `${what} not found. It may have been deleted.`);
+
+const newest = (a: { created_at: string }, b: { created_at: string }) => b.created_at.localeCompare(a.created_at);
+const latest = (times: string[]) => times.reduce<string | null>((max, t) => (max && max > t ? max : t), null);
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+export function createMockApi() {
+  const db = createDb();
+  let user: User | null = db.users[0] ?? null;
+  const notifications = new Map<number, NotificationSettings>();
+  const ok: Ok = { ok: true };
+  const now = () => new Date().toISOString();
+  const nextId = (list: { id: number }[]) => list.reduce((max, r) => Math.max(max, r.id), 0) + 1;
+
+  const find = <T extends { id: number }>(list: T[], id: string | undefined, what: string): T => {
+    const row = list.find((r) => r.id === Number(id));
+    if (!row) throw missing(what);
+    return row;
+  };
+  const person = ({ id, name }: { id: number; name: string }) => ({ id, name });
+  const currentUser = () => {
+    if (!user) throw new Failure(401, 'UNAUTHENTICATED', 'Please sign in');
+    return user;
+  };
+  const requireAdmin = () => {
+    if (currentUser().role !== 'admin') throw new Failure(403, 'FORBIDDEN', 'Only admins can change this.');
+  };
+  /** Nobody can change their own role or remove themselves, so there is always an admin left. */
+  const teammate = (id: string | undefined): User => {
+    requireAdmin();
+    const other = find(db.users, id, 'Team member');
+    if (other.id === currentUser().id) throw invalid("You can't change your own access. Ask another admin.");
+    return other;
+  };
+  const addEvent = (e: EnrollmentRecord, message: string) => {
+    db.events.push({ id: nextId(db.events), enrollment_id: e.id, text: message, created_at: now() });
+    e.updated_at = now();
+  };
+
+  const campaignRow = (c: CampaignRecord): CampaignRow => {
+    const rows = db.enrollments.filter((e) => e.campaign_id === c.id);
+    const count = (...statuses: string[]) => rows.filter((e) => statuses.includes(e.status)).length;
+    const owner = db.users.find((u) => u.id === c.owner_id);
+    return {
+      id: c.id,
+      name: c.name,
+      goal: c.goal,
+      status: c.status,
+      created_at: c.created_at,
+      owner: owner ? person(owner) : null,
+      channels: [...new Set(c.sequence.steps.flatMap((s) => (s.type === 'message' ? [s.channel] : [])))],
+      last_activity_at: latest(rows.map((e) => e.updated_at)),
+      total: rows.length,
+      completed: count('completed'),
+      in_progress: count('active'),
+      needs_human: count('needs_human'),
+      dropped: count('stopped', 'ended', 'failed'),
+    };
+  };
+  const campaign = (c: CampaignRecord): Campaign => ({
+    ...campaignRow(c),
+    goal_link: c.goal_link,
+    sequence: c.sequence,
+    webhook_token: c.webhook_token,
+  });
+  const applyCampaign = (c: CampaignRecord, input: UpdateCampaignInput) => {
+    if (input.name !== undefined) {
+      const name = text(input.name);
+      if (!name || name.length > 120) throw invalid('Enter a campaign name of up to 120 characters.');
+      c.name = name;
+    }
+    if (input.goal !== undefined) c.goal = text(input.goal);
+    if (input.goal_link !== undefined) {
+      const link = text(input.goal_link);
+      if (link && !/^https?:\/\//.test(link)) throw invalid('Enter the full goal link, starting with https://');
+      c.goal_link = link;
+    }
+    if (input.owner_id !== undefined) c.owner_id = input.owner_id;
+  };
+
+  const participations = (streamerId: number) =>
+    db.enrollments
+      .filter((e) => e.streamer_id === streamerId)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map((e) => ({ e, c: find(db.campaigns, String(e.campaign_id), 'Campaign') }));
+  const lastMessage = (messages: Message[], direction: 'in' | 'out') =>
+    latest(messages.filter((m) => m.direction === direction).map((m) => m.created_at));
+
+  const streamerRow = (s: StreamerRecord): StreamerRow => {
+    const rows = participations(s.id);
+    const messages = db.messages.filter((m) => m.streamer_id === s.id);
+    return {
+      id: s.id,
+      name: s.name,
+      email: s.email,
+      discord_id: s.discord_id,
+      discord_handle: s.discord_handle,
+      status: rows[0]?.e.status ?? null,
+      campaigns: rows.map(({ c }) => person(c)),
+      last_contact_at: lastMessage(messages, 'out'),
+      last_reply_at: lastMessage(messages, 'in'),
+    };
+  };
+  const streamerDetail = (s: StreamerRecord): StreamerDetail => {
+    const rows = participations(s.id);
+    return {
+      ...s,
+      participations: rows.map(({ e, c }) => ({
+        enrollment_id: e.id,
+        campaign_id: c.id,
+        campaign_name: c.name,
+        status: e.status,
+        step_id: e.step_id,
+        next_run_at: e.next_run_at,
+        sequence: c.sequence,
+      })),
+      messages: db.messages.filter((m) => m.streamer_id === s.id),
+      events: db.events.filter((ev) => rows.some(({ e }) => e.id === ev.enrollment_id)),
+      comments: db.comments.filter((c) => c.streamer_id === s.id),
+    };
+  };
+  const discordFields = (value: string) =>
+    /^\d{17,20}$/.test(value)
+      ? { discord_id: value, discord_handle: null }
+      : { discord_id: null, discord_handle: value.replace(/^@/, '') || null };
+
+  const dashboard = (): Dashboard => {
+    const context = new Map(
+      db.enrollments.map((e) => [
+        e.id,
+        {
+          streamer: person(find(db.streamers, String(e.streamer_id), 'Streamer')),
+          campaign: person(find(db.campaigns, String(e.campaign_id), 'Campaign')),
+        },
+      ]),
+    );
+    const sent = db.messages.filter((m) => m.direction === 'out' && m.status === 'sent');
+    const sentTo = new Set(sent.map((m) => m.enrollment_id));
+    const repliedIn = new Set(db.messages.filter((m) => m.direction === 'in').map((m) => m.enrollment_id));
+    const label = (channel: Channel) => (channel === 'discord' ? 'Discord message' : 'email');
+    const activity: Activity[] = [
+      ...db.messages.flatMap((m): Activity[] => {
+        const where = context.get(m.enrollment_id ?? 0);
+        if (!where) return [];
+        const kind = m.direction === 'in' ? 'reply' : m.status === 'failed' ? 'failed' : 'sent';
+        const what = {
+          reply: `Replied: ${m.summary ?? m.body}`,
+          failed: `Couldn't send ${label(m.channel)}`,
+          sent: `Sent ${label(m.channel)}`,
+        };
+        return [{ id: `m${m.id}`, kind, text: what[kind], ...where, created_at: m.created_at }];
+      }),
+      ...db.events.flatMap((ev): Activity[] => {
+        const where = context.get(ev.enrollment_id);
+        return where ? [{ id: `e${ev.id}`, kind: 'event', text: ev.text, ...where, created_at: ev.created_at }] : [];
+      }),
+    ];
+    return {
+      active_campaigns: db.campaigns.filter((c) => c.status === 'active').length,
+      contacted: new Set(sent.map((m) => m.streamer_id)).size,
+      pending: db.enrollments.filter((e) => e.status === 'active' && sentTo.has(e.id) && !repliedIn.has(e.id)).length,
+      conversions: db.enrollments.filter((e) => e.status === 'completed').length,
+      activity: activity.sort(newest).slice(0, 12),
+      failures: db.enrollments
+        .filter((e) => e.status === 'failed')
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .flatMap((e) => {
+          const where = context.get(e.id);
+          const error = db.events.findLast((ev) => ev.enrollment_id === e.id)?.text ?? 'Unknown error';
+          return where ? [{ enrollment_id: e.id, ...where, error, failed_at: e.updated_at }] : [];
+        }),
+    };
+  };
+
+  const workflowRow = (c: CampaignRecord): WorkflowRow => ({
+    campaign_id: c.id,
+    name: c.name,
+    campaign_status: c.status,
+    steps: c.draft.steps.filter((s) => s.type !== 'trigger' && s.type !== 'stop').length,
+    channels: [...new Set(c.draft.steps.flatMap((s) => (s.type === 'message' ? [s.channel] : [])))],
+    published_at: c.published_at,
+    has_changes: !sameBehaviour(c.draft, c.sequence),
+    edited_at: c.edited_at,
+  });
+  const workflow = (c: CampaignRecord): WorkflowDetail => ({
+    ...workflowRow(c),
+    goal_link: c.goal_link,
+    in_progress: db.enrollments.filter((e) => e.campaign_id === c.id && e.status === 'active' && e.step_id).length,
+    draft: c.draft,
+  });
+
+  const execution = (e: EnrollmentRecord): ExecutionDetail => {
+    const c = find(db.campaigns, String(e.campaign_id), 'Campaign');
+    const messages = db.messages.filter((m) => m.enrollment_id === e.id);
+    const events = db.events.filter((ev) => ev.enrollment_id === e.id);
+    const failed = e.status === 'failed';
+    return {
+      enrollment_id: e.id,
+      status: e.status,
+      streamer: person(find(db.streamers, String(e.streamer_id), 'Streamer')),
+      campaign: person(c),
+      step: c.sequence.steps.find((s) => s.id === e.step_id) ?? null,
+      channel: messages.at(-1)?.channel ?? null,
+      error: failed ? (events.at(-1)?.text ?? 'Unknown error') : null,
+      error_detail: !failed
+        ? null
+        : messages.at(-1)?.channel === 'discord'
+          ? 'Discord 50007: Cannot send messages to this user'
+          : 'SMTP 550 5.1.1 Recipient address rejected: user unknown',
+      next_run_at: e.next_run_at,
+      updated_at: e.updated_at,
+      history: [
+        ...messages.map((m) => ({
+          id: `m${m.id}`,
+          kind: m.direction === 'in' ? ('reply' as const) : m.status,
+          text:
+            m.direction === 'in'
+              ? `Replied: ${m.summary ?? m.body}`
+              : `${m.status === 'failed' ? "Couldn't send" : 'Sent'}: ${m.body}`,
+          channel: m.channel,
+          created_at: m.created_at,
+        })),
+        ...events.map((ev) => ({
+          id: `e${ev.id}`,
+          kind: 'event' as const,
+          text: ev.text,
+          channel: null,
+          created_at: ev.created_at,
+        })),
+      ].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    };
+  };
+  const started = (e: EnrollmentRecord) => Boolean(e.step_id) || db.messages.some((m) => m.enrollment_id === e.id);
+
+  const importRows = (c: CampaignRecord, { rows }: ImportInput): ImportResult => {
+    if (!Array.isArray(rows) || rows.length < 1 || rows.length > 2000)
+      throw invalid('Import between 1 and 2,000 rows.');
+    const result: ImportResult = { added: 0, skipped: [] };
+    for (const [i, row] of rows.entries()) {
+      const name = text(row.name);
+      const email = text(row.email).toLowerCase() || null;
+      const discord = discordFields(text(row.discord));
+      const handle = discord.discord_handle?.toLowerCase();
+      if (!name) {
+        result.skipped.push(`Row ${i + 1}: needs a name`);
+        continue;
+      }
+      if (!email && !discord.discord_id && !handle) {
+        result.skipped.push(`Row ${i + 1} (${name}): needs an email or Discord`);
+        continue;
+      }
+      let streamer = db.streamers.find(
+        (s) =>
+          (email && s.email === email) ||
+          (discord.discord_id && s.discord_id === discord.discord_id) ||
+          (handle && s.discord_handle?.toLowerCase() === handle),
+      );
+      if (!streamer) {
+        streamer = { id: nextId(db.streamers), name, email, ...discord, notes: text(row.notes), created_at: now() };
+        db.streamers.push(streamer);
+      }
+      const streamerId = streamer.id;
+      if (db.enrollments.some((e) => e.campaign_id === c.id && e.streamer_id === streamerId)) {
+        result.skipped.push(`${streamer.name} is already in this campaign`);
+        continue;
+      }
+      const enrollment: EnrollmentRecord = {
+        id: nextId(db.enrollments),
+        campaign_id: c.id,
+        streamer_id: streamerId,
+        status: 'active',
+        step_id: c.status === 'active' ? (firstStep(c.sequence)?.id ?? null) : null,
+        next_run_at: c.status === 'active' ? now() : null,
+        updated_at: now(),
+      };
+      db.enrollments.push(enrollment);
+      addEvent(enrollment, `Added to ${c.name}`);
+      result.added++;
+    }
+    return result;
+  };
+
+  type Handler = (id: string | undefined, body: never, query: URLSearchParams) => unknown;
+  const routes: Record<string, Handler> = {
+    'POST /auth/logout': () => {
+      user = null;
+      return ok;
+    },
+    'GET /auth/me': (): CurrentUser => ({ ...currentUser(), organization: db.organization.name }),
+    'GET /users': () => db.users,
+    'POST /users': (_id, body: CreateUserInput) => {
+      requireAdmin();
+      const name = text(body.name);
+      const email = text(body.email).toLowerCase();
+      if (!name) throw invalid('Enter a name.');
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw invalid('Enter a valid email address.');
+      if (typeof body.password !== 'string' || body.password.length < 8)
+        throw invalid('Use a password with at least 8 characters.');
+      if (body.role !== 'admin' && body.role !== 'member') throw invalid('Choose a role.');
+      if (db.users.some((u) => u.email === email)) throw invalid('That email already has an account');
+      const added: User = { id: nextId(db.users), name, email, role: body.role };
+      db.users.push(added);
+      return added;
+    },
+    'PATCH /users/:id': (id, body: UpdateUserInput) => {
+      const other = teammate(id);
+      if (body.role !== 'admin' && body.role !== 'member') throw invalid('Choose a role.');
+      other.role = body.role;
+      return other;
+    },
+    'DELETE /users/:id': (id) => {
+      const other = teammate(id);
+      db.users = db.users.filter((u) => u !== other);
+      for (const c of db.campaigns) if (c.owner_id === other.id) c.owner_id = null;
+      return ok;
+    },
+    'GET /organization': () => db.organization,
+    'PATCH /organization': (_id, body: Partial<Organization>) => {
+      requireAdmin();
+      const next = { ...db.organization, ...body, name: text(body.name ?? db.organization.name) };
+      if (!next.name || next.name.length > 80) throw invalid('Enter a name of up to 80 characters.');
+      if (!Intl.supportedValuesOf('timeZone').includes(next.timezone) && next.timezone !== 'UTC')
+        throw invalid('Choose a time zone.');
+      db.organization = { name: next.name, timezone: next.timezone };
+      return db.organization;
+    },
+    'GET /notifications': (): NotificationSettings =>
+      notifications.get(currentUser().id) ?? {
+        needs_reply: true,
+        failures: true,
+        connections: true,
+        daily_summary: false,
+      },
+    'PUT /notifications': (_id, body: NotificationSettings) => {
+      const { needs_reply, failures, connections, daily_summary } = body;
+      const next = { needs_reply, failures, connections, daily_summary };
+      if (Object.values(next).some((v) => typeof v !== 'boolean')) throw invalid('Choose on or off for each email.');
+      notifications.set(currentUser().id, next);
+      return next;
+    },
+    'GET /status': (): SystemStatus => ({
+      channels: {
+        discord: { enabled: true, connected: true, error: null },
+        email: { enabled: true, receiving: true, connected: false, error: 'The mailbox password was rejected.' },
+      },
+      ai: true,
+    }),
+    'GET /dashboard': dashboard,
+
+    'GET /campaigns': () => db.campaigns.toSorted(newest).map(campaignRow),
+    'POST /campaigns': (_id, body: CreateCampaignInput) => {
+      const record: CampaignRecord = {
+        id: nextId(db.campaigns),
+        name: '',
+        goal: '',
+        goal_link: '',
+        status: 'draft',
+        sequence: { steps: [] },
+        draft: { steps: [] },
+        published_at: null,
+        edited_at: null,
+        webhook_token: `sample-token-${nextId(db.campaigns)}`,
+        created_at: now(),
+        owner_id: currentUser().id,
+      };
+      applyCampaign(record, { ...body, name: text(body.name) });
+      db.campaigns.push(record);
+      return campaign(record);
+    },
+    'GET /campaigns/:id': (id) => campaign(find(db.campaigns, id, 'Campaign')),
+    'PATCH /campaigns/:id': (id, body: UpdateCampaignInput) => {
+      const record = find(db.campaigns, id, 'Campaign');
+      applyCampaign(record, body);
+      return campaign(record);
+    },
+    'DELETE /campaigns/:id': (id) => {
+      const { id: campaignId } = find(db.campaigns, id, 'Campaign');
+      const gone = new Set(db.enrollments.filter((e) => e.campaign_id === campaignId).map((e) => e.id));
+      db.campaigns = db.campaigns.filter((c) => c.id !== campaignId);
+      db.enrollments = db.enrollments.filter((e) => !gone.has(e.id));
+      db.messages = db.messages.filter((m) => !gone.has(m.enrollment_id ?? 0));
+      db.events = db.events.filter((e) => !gone.has(e.enrollment_id));
+      return ok;
+    },
+    'POST /campaigns/:id/launch': (id) => {
+      const record = find(db.campaigns, id, 'Campaign');
+      const first = firstStep(record.sequence);
+      if (!first) throw invalid(`${record.name} has no published workflow yet, so it can't be launched.`);
+      record.status = 'active';
+      for (const e of db.enrollments) {
+        if (e.campaign_id !== record.id || e.status !== 'active' || e.step_id) continue;
+        e.step_id = first.id;
+        e.next_run_at = now();
+      }
+      return campaign(record);
+    },
+    'POST /campaigns/:id/pause': (id) => {
+      const record = find(db.campaigns, id, 'Campaign');
+      record.status = 'paused';
+      return campaign(record);
+    },
+    'POST /campaigns/:id/streamers': (id, body: ImportInput) => importRows(find(db.campaigns, id, 'Campaign'), body),
+    'GET /campaigns/:id/enrollments': (id): EnrollmentRow[] => {
+      const { id: campaignId } = find(db.campaigns, id, 'Campaign');
+      return db.enrollments
+        .filter((e) => e.campaign_id === campaignId)
+        .map((e) => {
+          const { name, email, discord_id, discord_handle } = find(db.streamers, String(e.streamer_id), 'Streamer');
+          const messages = db.messages.filter((m) => m.enrollment_id === e.id);
+          return {
+            ...e,
+            name,
+            email,
+            discord_id,
+            discord_handle,
+            last_reply_at: lastMessage(messages, 'in'),
+            sent_count: messages.filter((m) => m.direction === 'out' && m.status === 'sent').length,
+          };
+        });
+    },
+
+    'POST /campaigns/:id/draft': (id, body: { description?: string }): Sequence => {
+      find(db.campaigns, id, 'Campaign');
+      const description = text(body.description);
+      if (description.length < 10 || description.length > 4000)
+        throw invalid('Describe the workflow in 10 to 4,000 characters.');
+      // Always the same draft: the real one is written by the AI.
+      return {
+        steps: [
+          {
+            id: 's1',
+            type: 'message',
+            channel: 'discord',
+            body: 'Hi {{first_name}}! Would you be up for a quick intro call?',
+          },
+          { id: 's2', type: 'wait', days: 2 },
+          {
+            id: 's3',
+            type: 'branch',
+            routes: { interested: 's4', question: 's6', not_interested: 'end', no_reply: 's5', other: 's6' },
+          },
+          {
+            id: 's4',
+            type: 'message',
+            channel: 'discord',
+            body: 'Great! Pick a time here: {{goal_link}}',
+            next: 'end',
+          },
+          {
+            id: 's5',
+            type: 'message',
+            channel: 'email',
+            subject: 'Quick intro call?',
+            body: 'Hi {{first_name}}, we messaged you on Discord about {{campaign}}. You can book here: {{goal_link}}',
+            next: 'end',
+          },
+          { id: 's6', type: 'update_status', status: 'needs_human', next: 'end' },
+        ],
+      };
+    },
+
+    'GET /workflows': () => db.campaigns.toSorted(newest).map(workflowRow),
+    'GET /campaigns/:id/workflow': (id) => workflow(find(db.campaigns, id, 'Campaign')),
+    'PUT /campaigns/:id/workflow': (id, body: Sequence) => {
+      const record = find(db.campaigns, id, 'Campaign');
+      if (!Array.isArray(body.steps) || body.steps.length > MAX_STEPS)
+        throw invalid(`A workflow can have up to ${MAX_STEPS} steps.`);
+      record.draft = { steps: body.steps };
+      record.edited_at = now();
+      return workflow(record);
+    },
+    'POST /campaigns/:id/workflow/publish': (id) => {
+      const record = find(db.campaigns, id, 'Campaign');
+      const draft = openInEditor(record.draft);
+      const problems = findProblems(draft);
+      if (problems.length) throw invalid(problems.map((p) => p.message).join('\n'));
+      record.draft = record.sequence = inOrder(draft);
+      record.published_at = now();
+      for (const e of db.enrollments) {
+        if (e.campaign_id !== record.id || e.status !== 'active' || !e.step_id) continue;
+        if (record.sequence.steps.some((s) => s.id === e.step_id)) continue;
+        e.status = 'needs_human';
+        e.step_id = null;
+        e.next_run_at = null;
+        addEvent(e, 'Paused for a person: their step was removed from the workflow');
+      }
+      return workflow(record);
+    },
+
+    'GET /executions': (): ExecutionRow[] =>
+      db.enrollments
+        .filter(started)
+        .map(execution)
+        .map(({ history: _history, error_detail: _detail, ...row }) => row)
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
+    'GET /executions/:id': (id) => execution(find(db.enrollments, id, 'Execution')),
+
+    'GET /streamers': () => db.streamers.map(streamerRow),
+    'GET /streamers/:id': (id) => streamerDetail(find(db.streamers, id, 'Streamer')),
+    'PATCH /streamers/:id': (id, body: UpdateStreamerInput) => {
+      const s = find(db.streamers, id, 'Streamer');
+      const name = body.name === undefined ? s.name : text(body.name);
+      const email = body.email === undefined ? s.email : text(body.email).toLowerCase() || null;
+      const discord = body.discord === undefined ? s : discordFields(text(body.discord));
+      if (!name) throw invalid('Enter a name.');
+      if (!email && !discord.discord_id && !discord.discord_handle)
+        throw invalid('Keep an email or a Discord name, so this streamer can be contacted.');
+      if (email && db.streamers.some((other) => other !== s && other.email === email))
+        throw new Failure(409, 'CONFLICT', 'Another streamer already uses that email.');
+      s.name = name;
+      s.email = email;
+      s.discord_id = discord.discord_id;
+      s.discord_handle = discord.discord_handle;
+      if (body.notes !== undefined) s.notes = text(body.notes);
+      return streamerDetail(s);
+    },
+    'POST /streamers/:id/comments': (id, body: CommentInput) => {
+      const s = find(db.streamers, id, 'Streamer');
+      const comment = text(body.body);
+      if (!comment) throw invalid('Write a comment first.');
+      const record = {
+        id: nextId(db.comments),
+        streamer_id: s.id,
+        author: person(currentUser()),
+        body: comment,
+        created_at: now(),
+      };
+      db.comments.push(record);
+      return record;
+    },
+
+    'POST /enrollments/:id/complete': (id) => {
+      const e = find(db.enrollments, id, 'Streamer');
+      e.status = 'completed';
+      e.next_run_at = null;
+      addEvent(e, `Goal reached: marked by ${currentUser().name}`);
+      return ok;
+    },
+    'POST /enrollments/:id/stop': (id) => {
+      const e = find(db.enrollments, id, 'Streamer');
+      e.status = 'stopped';
+      e.next_run_at = null;
+      addEvent(e, `Stopped by ${currentUser().name}`);
+      return ok;
+    },
+    'POST /enrollments/:id/resume': (id, body: ResumeInput) => {
+      const e = find(db.enrollments, id, 'Streamer');
+      const { steps } = find(db.campaigns, String(e.campaign_id), 'Campaign').sequence;
+      const step = steps.find((s) => s.id === (body?.step_id ?? e.step_id ?? firstStep({ steps })?.id));
+      if (!step) throw invalid('Pick a step to continue from');
+      e.status = 'active';
+      e.step_id = step.id;
+      e.next_run_at = now();
+      addEvent(e, `Resumed by ${currentUser().name}`);
+      return ok;
+    },
+    'POST /enrollments/:id/reply': (id, body: ReplyInput) => {
+      const e = find(db.enrollments, id, 'Streamer');
+      const s = find(db.streamers, String(e.streamer_id), 'Streamer');
+      const message = text(body.body);
+      if (!message) throw invalid('Write a message first.');
+      const reachable = body.channel === 'email' ? s.email : (s.discord_id ?? s.discord_handle);
+      if (!reachable)
+        throw new Failure(
+          502,
+          'CHANNEL_ERROR',
+          `Couldn't send: ${s.name} has no ${body.channel === 'email' ? 'email' : 'Discord'} on file.`,
+        );
+      for (const m of db.messages) if (m.enrollment_id === e.id && m.direction === 'in') m.handled = true;
+      db.messages.push({
+        id: nextId(db.messages),
+        enrollment_id: e.id,
+        streamer_id: s.id,
+        channel: body.channel,
+        direction: 'out',
+        status: 'sent',
+        step_id: null,
+        subject: body.channel === 'email' ? text(body.subject) || 'Re: your message' : null,
+        body: message,
+        intent: null,
+        summary: null,
+        handled: false,
+        sent_by: currentUser().id,
+        created_at: now(),
+      });
+      e.updated_at = now();
+      return ok;
+    },
+
+    'GET /inbox': (_id, _body, query): InboxItem[] =>
+      db.messages
+        .filter((m) => m.direction === 'in' && (query.get('all') || !m.handled))
+        .sort(newest)
+        .slice(0, 200)
+        .map((m) => {
+          const e = db.enrollments.find((row) => row.id === m.enrollment_id);
+          const c = db.campaigns.find((row) => row.id === e?.campaign_id);
+          return {
+            ...m,
+            name: find(db.streamers, String(m.streamer_id), 'Streamer').name,
+            enrollment_status: e?.status ?? null,
+            campaign_name: c?.name ?? null,
+            campaign_id: c?.id ?? null,
+          };
+        }),
+    'POST /messages/:id/handled': (id) => {
+      find(db.messages, id, 'Message').handled = true;
+      return ok;
+    },
+  };
+
+  /** `url` is relative to /api, e.g. "/inbox?all=1". */
+  return function handle(method: string, url: string, body?: unknown): Result {
+    const { pathname, searchParams } = new URL(url, 'http://mock');
+    try {
+      if (method === 'POST' && pathname === '/auth/login') {
+        const email = text((body as { email?: unknown } | undefined)?.email).toLowerCase();
+        user = db.users.find((u) => u.email === email) ?? null;
+        if (!user) throw new Failure(401, 'UNAUTHENTICATED', 'Wrong email or password');
+        return { status: 200, body: user };
+      }
+      currentUser();
+      const id = pathname.match(/\/(\d+)(?=\/|$)/)?.[1];
+      const route = routes[`${method} ${pathname.replace(/\/\d+(?=\/|$)/, '/:id')}`];
+      if (!route) throw new Failure(501, 'NOT_IMPLEMENTED', 'Not built yet');
+      return { status: 200, body: route(id, (body ?? {}) as never, searchParams) };
+    } catch (e) {
+      if (!(e instanceof Failure)) throw e;
+      return { status: e.status, body: { error: { code: e.code, message: e.message } } };
+    }
+  };
+}

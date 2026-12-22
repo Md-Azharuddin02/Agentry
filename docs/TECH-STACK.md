@@ -139,7 +139,8 @@ An official-API bot connected to Discord's gateway gets streamers' DM replies in
 
 - **Vite** builds a static single-page app in under a second, which suits Cloudflare Pages. Next.js server rendering isn't needed for a logged-in internal tool and would complicate deploying to Pages.
 - **React Router 7** (library mode) covers about five routes.
-- **Plain CSS with CSS variables** (`Frontend/src/styles.css`) acts as a small design system of colours, radii and status tones. The "if it's ugly they'll go back to the spreadsheet" requirement is met by deliberate design rather than a big component kit.
+- **Plain CSS with CSS variables** (`Frontend/src/tokens.css`) acts as a small design system of colours, radii and status tones. The "if it's ugly they'll go back to the spreadsheet" requirement is met by deliberate design rather than a big component kit.
+- **Lucide icons** and **self-hosted Geist fonts** (Fontsource) were the first UI additions. Menus, dialogs and tooltips use the browser's own popover and `<dialog>`. **React Flow 13** (`@xyflow/react`) draws the workflow canvas and loads only with the editor.
 - **No global state library:** each page fetches what it shows, and polling every 20–30 seconds keeps the scoreboard and inbox fresh.
 - **API client:** `src/lib/api.ts` is a typed `fetch` wrapper. It throws `ApiRequestError` carrying the server's `code` and user-facing `message`.
 

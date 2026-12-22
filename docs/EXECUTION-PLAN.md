@@ -2,7 +2,7 @@
 
 How to go from these documents to a running, deployed product. Based on [ARCHITECTURE.md](ARCHITECTURE.md), [API.md](API.md) and [TECH-STACK.md](TECH-STACK.md).
 
-**Assumptions:** one full-stack engineer (estimates in engineer-days, "d"); client provides accounts and access promptly; v1 scope as in Architecture §2. Total ≈ **15–18 d** of build plus account setup and a pilot week.
+**Assumptions:** one full-stack engineer (estimates in engineer-days, "d"); client provides accounts and access promptly; v1 scope as in Architecture §2. Total ≈ **15–18 d** of build plus account setup and a pilot week. This total predates the wider Phase 6 and the backend work it needs (Architecture §2.1), so it has to be re-estimated.
 
 ## Phase 0 — Accounts & access (client, in parallel with Phase 1)
 
@@ -69,20 +69,37 @@ Nothing here blocks local development, but each item blocks its integration phas
 | Describe-it drafter (structured output → normalise → validate)      | 10 varied descriptions each produce a valid, sensible plan                        |
 | Failure handling: refusal, timeout, no key                          | UI shows plain message; builder still usable                                      |
 
-## Phase 6 — Frontend (4 d) — can start after Phase 2 against the API contract
+## Phase 6 — Frontend — follows the UI specification, reviewed after each step
 
-| Task                                                                                                                                                      | Done when                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Design tokens + layout shell, login, setup banner                                                                                                         | Matches look-and-feel review with the client                                             |
-| Campaigns list with progress bars; new-campaign dialog                                                                                                    | —                                                                                        |
-| Plan builder: add/remove steps anywhere, channel/subject/body, variables, wait, "depending on reply" routes, "Then…" jumps, save with server errors shown | A non-technical teammate builds the "Discord → wait → email / booking link" plan unaided |
-| Describe-it panel with examples; draft loads unsaved                                                                                                      | —                                                                                        |
-| Import: paste from spreadsheet / CSV upload, preview, per-row results                                                                                     | —                                                                                        |
-| Progress scoreboard: totals, filters, "where they are" in words                                                                                           | —                                                                                        |
-| Streamer drawer: conversation, timeline, mark done / stop / resume-from-step, manual reply                                                                | —                                                                                        |
-| Inbox with AI summary + intent; Team page with connections; Cal.com webhook instructions in Settings                                                      | —                                                                                        |
-| Accessibility pass (keyboard, focus, labels, contrast) and mobile layout                                                                                  | —                                                                                        |
-| Cloudflare Pages Function proxy for `/api` and `/hooks`                                                                                                   | Works under `wrangler pages dev`                                                         |
+Screens run on a development-only sample API until the real endpoints exist. Colours, type and sizes live in `Frontend/src/tokens.css`; every shared component is shown at `/dev/components` under `pnpm dev`.
+
+**6.1 Foundation (built)**
+
+- Tokens, Geist fonts, sidebar and small-screen menu, page header
+- Button, Input, Textarea, Select, Dropdown, Tooltip, Badge, Tabs, Modal, ConfirmDialog, DataTable, Pagination, EmptyState, Skeleton, Toast
+
+**6.2 Main screens (built on sample data)**
+
+- Development-only sample API (`Frontend/mock`, served by Vite at `/api`); login; connection warning
+- Dashboard: compact metrics (active campaigns, contacted, pending, conversions), recent activity, failed executions needing attention
+- Campaigns: table with status, streamers, channels, progress, last activity, owner; search, filters, sorting, bulk actions; create campaign; import by paste or CSV with preview and per-row results
+- Campaign page: per-streamer status with bulk actions, read-only plan, details and webhook address
+- Streamer CRM: profile, Discord and email, campaigns, outreach status, conversation, activity timeline, notes and team comments, manual reply, mark done / stop / resume
+- Inbox: replies with AI summary and intent
+
+**6.3 Automation (built on sample data)**
+
+- Workflow editor: node library, React Flow canvas, configuration inspector; name, save status, test and publish
+- Nodes: trigger, Discord message, email, wait, AI reply classification, condition, status update, booking/form check, end
+- Drafts save themselves and can be undone; nothing reaches streamers until publish. Test follows an example streamer and sends nothing
+- Describe-it panel: the AI draft loads into the editor
+- Execution logs: status, streamer, step, time, channel, error, retry, execution timeline
+
+**6.4 Settings and quality (built on sample data; the teammate test below is still to do)**
+
+- Settings: Discord, email and Cal.com connections with connected / disconnected / error states; team, permissions, notifications, organization
+- Every screen checked at 1280, 1024, 768 and 375 px, by keyboard, and in loading, empty and error states
+- A non-technical teammate builds the "Discord → wait → email / booking link" plan unaided
 
 ## Phase 7 — Deploy (1 d)
 

@@ -1,0 +1,309 @@
+.editor {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100dvh;
+}
+.editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.editor-head:focus {
+  outline: none;
+}
+.editor-name {
+  min-width: 0;
+}
+.editor-name h1 {
+  font: var(--type-section);
+}
+.editor-actions {
+  display: flex;
+  gap: var(--s2);
+  margin-left: auto;
+}
+.editor-actions [aria-pressed="true"] {
+  background: var(--selected);
+}
+.editor-error {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.editor > .editor-body {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr) 312px;
+  align-content: stretch;
+  gap: 0;
+  padding: 0;
+}
+.editor-side {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  overflow-y: auto;
+  padding: var(--s4);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.editor-inspector {
+  border-right: 0;
+  border-left: 1px solid var(--border);
+}
+.editor-inspector .section-head {
+  align-items: center;
+  min-height: var(--control-sm);
+}
+.editor-bar {
+  grid-row: 4;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+@media (max-width: 1023px) {
+  .editor > .editor-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 599px) {
+  .editor-name {
+    flex: 1;
+  }
+  .editor-actions {
+    width: 100%;
+  }
+  .editor-actions > .btn {
+    flex: 1;
+  }
+}
+
+/* ---------- Step library and checklist ---------- */
+.library,
+.library section {
+  display: grid;
+  gap: var(--s2);
+}
+.library ul,
+.problems {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  width: 100%;
+  padding: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: var(--type-button);
+  text-align: left;
+}
+button.library-item {
+  cursor: pointer;
+}
+button.library-item:hover {
+  background: var(--hover);
+}
+button.library-item:disabled {
+  background: var(--surface);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.library-item > svg,
+.todo > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.library-item .note {
+  display: block;
+}
+.todo {
+  display: flex;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: var(--type-table);
+}
+.todo ul {
+  margin: 0;
+  padding-left: var(--s4);
+}
+.ways {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ways legend {
+  padding: 0 0 var(--s2);
+  font: var(--type-panel);
+}
+.trace {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--type-table);
+}
+.trace li {
+  display: flex;
+  gap: var(--s2);
+}
+.trace li > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.trace li > div {
+  display: grid;
+  flex: 1;
+  gap: var(--s1);
+  min-width: 0;
+}
+.trace strong {
+  font-weight: 600;
+}
+
+/* ---------- Canvas ---------- */
+.canvas {
+  min-width: 0;
+  height: 100%;
+}
+.canvas .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--border-strong);
+  --xy-edge-stroke: var(--text-2);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-connectionline-stroke: var(--accent);
+  --xy-connectionline-stroke-width: 1.5;
+}
+.canvas .react-flow__node:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+.canvas .react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.canvas .react-flow__controls-button {
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+.canvas .react-flow__controls-button:hover {
+  background: var(--hover);
+}
+.step-node {
+  width: 240px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: var(--type-table);
+}
+.step-node.step-wide {
+  width: 440px;
+}
+.step-node.step-edge {
+  background: var(--hover);
+}
+.step-node:hover {
+  border-color: var(--text-2);
+}
+.step-node.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 10px var(--s3) 0;
+}
+.step-title {
+  flex: 1;
+  font: var(--type-button);
+}
+.step-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 2px var(--s3) 10px 36px;
+  font: var(--type-label);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.step-ways {
+  display: flex;
+  border-top: 1px solid var(--border);
+  font: var(--type-label);
+}
+.step-way {
+  position: relative;
+  flex: 1;
+  padding: 6px 2px var(--s2);
+  border-left: 1px solid var(--border);
+  text-align: center;
+}
+.step-way:first-child {
+  border-left: 0;
+}
+.canvas .react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--text-2);
+  border-radius: 50%;
+  background: var(--surface);
+}
+/* A bigger target than the dot itself, for fingers. */
+.canvas .react-flow__handle::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.canvas .react-flow__handle.connected {
+  background: var(--text-2);
+}
+/* The arrowhead marks the way in; the dot only appears while connecting. */
+.canvas .react-flow__handle.target {
+  height: 2px;
+  opacity: 0;
+}
+.canvas .react-flow__handle.target.connectingto {
+  height: 12px;
+  opacity: 1;
+}
+.canvas .react-flow__handle.connectingto.valid,
+.canvas .react-flow__handle.connectingfrom {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.step-node.path-on {
+  border-color: var(--success);
+}
+.step-node.path-off,
+.react-flow__edge.path-off {
+  opacity: 0.35;
+}
