@@ -39,7 +39,7 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: ANTHROPIC_API_KEY # optional
+      - key: GEMINI_API_KEY # optional
         sync: false
       - key: DISCORD_BOT_TOKEN
         sync: false
@@ -84,7 +84,7 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: ANTHROPIC_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
       # Use a separate test bot and mailbox, so staging never messages real streamers.
       - key: DISCORD_BOT_TOKEN

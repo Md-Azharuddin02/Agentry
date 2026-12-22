@@ -145,7 +145,7 @@ What's connected — drives the setup banner and Settings → Connections. Never
     "discord": { "enabled": true, "connected": true, "error": null },
     "email": { "enabled": true, "receiving": true, "connected": true, "error": null }
   },
-  "ai": true
+  "ai": { "enabled": true, "reads_replies": false }
 }
 ```
 
@@ -195,7 +195,7 @@ Resuming a paused campaign = `POST /launch` again.
 { "description": "Discord DM first. Wait 2 days. If no reply, email. If they say yes, send the booking link." }
 ```
 `description` 10–4000 chars. → `Sequence` (**not saved**; the UI loads it into the workflow editor, which saves it as the draft).
-422 `The AI couldn't draft that. Try rewording it.` · 503 when no AI key is configured. Typical latency 10–30 s.
+422 `The AI couldn't draft that. Try rewording it.` · 429 when Gemini's limit is reached · 503 when no AI key is configured or Gemini isn't answering. Gives up after 90 s.
 
 ## Streamers & enrollments
 

@@ -47,7 +47,7 @@ The product replaces the spreadsheet and the manual nudging with a system that *
 
 ### 2.3 Constraints
 
-Node.js 24 + Express, React 19, a SQL database, pnpm, TypeScript throughout. Frontend on Cloudflare. Demo must use free services only. Backend on a self-hosted server (Render, chosen by the client). Email provider: Brevo (free tier). Booking tool: Cal.com. Discord server to be created; Claude API key optional.
+Node.js 24 + Express, React 19, a SQL database, pnpm, TypeScript throughout. Frontend on Cloudflare. Demo must use free services only. Backend on a self-hosted server (Render, chosen by the client). Email provider: Brevo (free tier). Booking tool: Cal.com. Discord server to be created; Gemini API key optional.
 
 ## 3. High-level design
 
@@ -62,7 +62,7 @@ Node.js 24 + Express, React 19, a SQL database, pnpm, TypeScript throughout. Fro
 │ Render web service (free, Docker) — Node 24 / Express / TypeScript (1 process)│
 │                                                                              │
 │  HTTP layer ─── Auth · Campaigns · Streamers · Enrollments · Inbox · Webhooks │
-│  AI service ─── Claude: describe → plan draft; classify inbound reply         │
+│  AI service ─── Gemini: describe → plan draft; classify unclear reply         │
 │  Engine ─────── 15 s tick: claim due enrollments (FOR UPDATE SKIP LOCKED),    │
 │                 execute current step, schedule the next                       │
 │  Channel layer  Discord adapter (gateway bot: send DM, receive DM)            │
@@ -71,7 +71,7 @@ Node.js 24 + Express, React 19, a SQL database, pnpm, TypeScript throughout. Fro
            │                               │
     ┌──────▼──────┐        ┌───────────────▼──────────────────────────────────┐
     │ Neon Postgres│        │ Discord API · Brevo SMTP · Gmail IMAP ·           │
-    │ state + queue│        │ Anthropic API · Cal.com (inbound webhook)         │
+    │ state + queue│        │ Gemini API · Cal.com (inbound webhook)            │
     └─────────────┘        └──────────────────────────────────────────────────┘
 ```
 
@@ -213,7 +213,7 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
 1. Discord DM event or IMAP poll delivers `{channel, sender, body, external_id, in_reply_to}`.
 2. Match streamer (Discord id / email). Unknown senders are ignored. Duplicate `external_id` ignored.
 3. Match enrollment: by `In-Reply-To` → outbound message, else the streamer's most recently active enrollment.
-4. Classify with Claude → `{intent, summary}`; store the message.
+4. Classify → `{intent, summary}`; store the message. Keyword rules settle plain answers; Gemini reads the rest when `AI_READ_REPLIES` is on (§7.3).
 5. Apply global rules regardless of plan position:
    | Intent                 | Effect                                                                                |
    | ---------------------- | ------------------------------------------------------------------------------------- |
@@ -229,7 +229,7 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
 
 ### 6.4 Describe-it
 
-Team types a description → `POST /campaigns/:id/draft` → Claude returns a plan through **structured outputs** constrained to the step schema → the server validates it with the same rules as a manual save → returned to the builder **unsaved**. The human reviews, edits, publishes.
+Team types a description → `POST /campaigns/:id/draft` → Gemini returns a plan through **structured outputs** constrained to the step schema → the server validates it with the same rules as a manual save → returned to the builder **unsaved**. The human reviews, edits, publishes.
 
 ## 7. Cross-cutting concerns
 
@@ -249,11 +249,13 @@ Team types a description → `POST /campaigns/:id/draft` → Claude returns a pl
 
 ### 7.3 AI usage
 
-- Not built yet: keyword rules read replies, and drafting answers 503.
-- Model: Claude Opus 5.5 (`claude-opus-5-5`); low effort for classification, medium for drafting.
-- Structured outputs for both calls; drafts re-validated server-side.
-- Refusal / error / no key → classification falls back to conservative keyword rules that send anything unclear to a human. Drafting is unavailable without a key (the builder still works).
-- Prompt inputs are the team's own text and streamer replies; replies are treated as data, never instructions.
+- Model: Google Gemini (`gemini-helium`), called over HTTPS without an SDK; low thinking for replies, medium for drafting.
+- Structured outputs for both calls, checked again on the server.
+- **Drafting** sends the description and the campaign's goal, nothing about streamers. It needs `GEMINI_API_KEY`; without it the builder still works.
+- **Reply reading** also needs `AI_READ_REPLIES=true`, off by default. On Google's free tier, people at Google may read what is sent, and [its terms](https://ai.google.dev/gemini-api/terms) forbid sending personal information. Replies are personal, so turn it on only with a paid key.
+- Keyword rules read every reply first. Only the ones they can't settle go to Gemini. If it fails, a person takes over.
+- Replies are treated as data, never instructions, and can only affect the sender's own place in the workflow.
+- Google allows only paid keys for apps used in the EEA, Switzerland or the UK.
 
 ### 7.4 Security
 

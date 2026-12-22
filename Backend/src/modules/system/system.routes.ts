@@ -13,8 +13,7 @@ function status(): SystemStatus {
       discord: channels.discord?.status ?? off,
       email: { ...(channels.email?.status ?? off), receiving: features.emailIn },
     },
-    // Drafting and reading replies with Claude isn't built yet; keyword rules read replies.
-    ai: false,
+    ai: { enabled: features.ai, reads_replies: features.aiReplies },
   };
 }
 

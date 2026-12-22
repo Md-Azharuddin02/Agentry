@@ -3,7 +3,9 @@ import type { Campaign, CampaignRow, Channel, EnrollmentRow, Ok, Sequence } from
 import { firstStep } from '@agentry/shared/workflow';
 import { Router } from 'express';
 import { z } from 'zod';
+import { draftWorkflow } from '../../ai/draft.js';
 import { channels } from '../../channels/index.js';
+import { features } from '../../config/env.js';
 import { many, one, pool, transaction } from '../../db/pool.js';
 import { AppError, idParam, invalid, missing, parseBody } from '../../http/errors.js';
 import { userOf } from '../../http/requireUser.js';
@@ -23,6 +25,10 @@ const fields = {
 };
 const NewCampaign = z.object(fields);
 const CampaignPatch = z.object({ ...fields, name: fields.name.optional(), owner_id: z.int().nullable().optional() });
+const descriptionError = 'Describe the workflow in 10 to 4,000 characters.';
+const DraftBody = z.object({
+  description: z.string({ error: descriptionError }).trim().min(10, descriptionError).max(4000, descriptionError),
+});
 
 const SELECT = `
   SELECT c.id, c.name, c.goal, c.goal_link, c.status, c.created_at, c.sequence, c.webhook_token,
@@ -118,9 +124,11 @@ export const campaignsRoutes = Router()
     await pool.query("UPDATE campaigns SET status = 'paused' WHERE id = $1", [id]);
     res.json(await getCampaign(id));
   })
-  .post('/campaigns/:id/draft', async (req) => {
-    await getCampaign(idParam(req, 'Campaign'));
-    throw new AppError('AI_UNAVAILABLE', "AI drafting isn't set up yet. You can build the workflow by hand.");
+  .post('/campaigns/:id/draft', async (req, res) => {
+    const { goal } = await getCampaign(idParam(req, 'Campaign'));
+    if (!features.ai)
+      throw new AppError('AI_UNAVAILABLE', "AI drafting isn't set up yet. You can build the workflow by hand.");
+    res.json(await draftWorkflow(parseBody(DraftBody, req.body).description, goal));
   })
   .post('/campaigns/:id/streamers', async (req, res) => {
     const id = idParam(req, 'Campaign');

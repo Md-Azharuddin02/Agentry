@@ -1,5 +1,5 @@
 import type { EnrollmentStatus, Intent, Sequence } from '@agentry/shared';
-import { classifyReply } from '../ai/keywords.js';
+import { readReply } from '../ai/replies.js';
 import type { InboundMessage } from '../channels/types.js';
 import { one, pool } from '../db/pool.js';
 import { addEvent, reachGoal, setStatus } from './progress.js';
@@ -30,7 +30,7 @@ export async function handleInbound(msg: InboundMessage): Promise<void> {
   // Postgres can't store the NUL character.
   const clean = (text: string) => text.replaceAll('\0', '');
   const body = clean(msg.body);
-  const { intent, summary } = classifyReply({ text: body, automatic: msg.automatic });
+  const { intent, summary } = await readReply({ text: body, automatic: msg.automatic });
   const stored = await one(
     `INSERT INTO messages (enrollment_id, streamer_id, channel, direction, subject, body, external_id, intent, summary, handled)
      VALUES ($1, $2, $3, 'in', $4, $5, $6, $7, $8, $9)
