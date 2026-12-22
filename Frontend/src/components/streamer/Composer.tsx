@@ -1,19 +1,28 @@
 import type { Channel, ReplyInput, StreamerDetail } from '@agentry/shared';
-import { Send } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { Send, StickyNote } from 'lucide-react';
+import { type FormEvent, type KeyboardEvent, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { api } from '../../lib/api';
 import { channelName } from '../../lib/labels';
 import { useAction } from '../../lib/useApi';
 import Button from '../ui/Button';
 import Input, { Textarea } from '../ui/Input';
+import Segmented from '../ui/Segmented';
 import Select from '../ui/Select';
-import Tabs from '../ui/Tabs';
 
-type Mode = 'reply' | 'comment';
+const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘ Enter' : 'Ctrl Enter';
+
+export type Mode = 'reply' | 'comment';
+
+interface ComposerProps {
+  streamer: StreamerDetail;
+  mode: Mode;
+  onMode: (mode: Mode) => void;
+  onSent: () => void;
+}
 
 /** Writes to the streamer, or to the team only. The two look different so they can't be mixed up. */
-export default function Composer({ streamer, onSent }: { streamer: StreamerDetail; onSent: () => void }) {
+export default function Composer({ streamer, mode, onMode, onSent }: ComposerProps) {
   const { participations, messages } = streamer;
   const reachable: Channel[] = [
     ...(streamer.discord_id || streamer.discord_handle ? (['discord'] as const) : []),
@@ -26,17 +35,19 @@ export default function Composer({ streamer, onSent }: { streamer: StreamerDetai
     (m) => m.direction === 'in' && (linked === undefined || m.enrollment_id === linked),
   );
 
-  const [mode, setMode] = useState<Mode>(participations.length ? 'reply' : 'comment');
-  const [enrollment, setEnrollment] = useState(linked ?? lastReply?.enrollment_id ?? participations[0]?.enrollment_id);
+  const [campaign, setCampaign] = useState(linked ?? lastReply?.enrollment_id ?? participations[0]?.enrollment_id);
+  // They may have joined their first campaign since this opened.
+  const enrollment = campaign ?? participations[0]?.enrollment_id;
   // Answer where they last wrote, if that still works.
-  const [channel, setChannel] = useState(reachable.find((c) => c === lastReply?.channel) ?? reachable[0] ?? 'email');
+  const [picked, setChannel] = useState(lastReply?.channel);
+  const channel = reachable.find((c) => c === picked) ?? reachable[0] ?? 'email';
   const [subject, setSubject] = useState('');
   const [reply, setReply] = useState('');
   const [comment, setComment] = useState('');
   const [error, setError] = useState<string>();
   const { busy, run } = useAction();
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: FormEvent | KeyboardEvent) => {
     e.preventDefault();
     const text = (mode === 'reply' ? reply : comment).trim();
     if (!text) return setError(mode === 'reply' ? 'Write a message first.' : 'Write a comment first.');
@@ -44,96 +55,103 @@ export default function Composer({ streamer, onSent }: { streamer: StreamerDetai
       const body = { body: text };
       if (!(await run(() => api(`/streamers/${streamer.id}/comments`, { method: 'POST', body }), 'Comment added')))
         return;
-      setComment('');
+      setComment((now) => (now === comment ? '' : now)); // they may have typed on while it was sending
     } else {
       const body: ReplyInput = { channel, body: text, subject: (channel === 'email' && subject.trim()) || undefined };
       const path = `/enrollments/${enrollment}/reply`;
       if (!(await run(() => api(path, { method: 'POST', body }), `Message sent to ${streamer.name}`))) return;
-      setReply('');
-      setSubject('');
+      setReply((now) => (now === reply ? '' : now));
+      setSubject((now) => (now === subject ? '' : now));
     }
     onSent();
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !busy) submit(e);
+  };
+
   return (
-    <Tabs
-      label="Write"
-      value={mode}
-      onChange={(next) => {
-        setMode(next);
-        setError(undefined);
-      }}
-      tabs={[
-        ...(participations.length ? [{ id: 'reply' as const, label: 'Message streamer' }] : []),
-        { id: 'comment', label: 'Comment for team' },
-      ]}
-    >
-      <form className="panel panel-body" onSubmit={submit} noValidate>
-        {mode === 'reply' ? (
-          <>
-            <div className="field-row">
-              <Select label="Send on" value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
-                {reachable.map((c) => (
-                  <option key={c} value={c}>
-                    {channelName[c]}
-                  </option>
-                ))}
-              </Select>
-              {participations.length > 1 && (
-                <Select
-                  label="About campaign"
-                  value={enrollment}
-                  onChange={(e) => setEnrollment(Number(e.target.value))}
-                >
-                  {participations.map((p) => (
-                    <option key={p.enrollment_id} value={p.enrollment_id}>
-                      {p.campaign_name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </div>
-            {channel === 'email' && (
-              <Input
-                label="Subject"
-                hint="Leave empty to reply to the last email."
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-              />
-            )}
-            <Textarea
-              label="Message"
-              value={reply}
-              error={error}
-              onChange={(e) => {
-                setReply(e.target.value);
-                setError(undefined);
-              }}
-            />
-          </>
-        ) : (
-          <Textarea
-            label="Comment"
-            hint="Only your team can see this."
-            value={comment}
-            error={error}
-            onChange={(e) => {
-              setComment(e.target.value);
+    <form className={mode === 'reply' ? 'composer' : 'composer composer-comment'} onSubmit={submit} noValidate>
+      <div className="composer-bar">
+        {participations.length > 0 && (
+          <Segmented
+            label="Write to"
+            options={[
+              { value: 'reply', label: 'Message' },
+              { value: 'comment', label: 'Comment' },
+            ]}
+            value={mode}
+            onChange={(next) => {
+              onMode(next);
               setError(undefined);
             }}
           />
         )}
-        <div>
+        {mode === 'reply' ? (
+          <>
+            <Select label="Send on" hideLabel value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
+              {reachable.map((c) => (
+                <option key={c} value={c}>
+                  {channelName[c]}
+                </option>
+              ))}
+            </Select>
+            {participations.length > 1 && (
+              <Select
+                label="About campaign"
+                hideLabel
+                value={enrollment}
+                onChange={(e) => setCampaign(Number(e.target.value))}
+              >
+                {participations.map((p) => (
+                  <option key={p.enrollment_id} value={p.enrollment_id}>
+                    {p.campaign_name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </>
+        ) : (
+          <p className="note">Only your team can see this.</p>
+        )}
+      </div>
+      <div className="composer-box">
+        {mode === 'reply' && channel === 'email' && (
+          <Input
+            label="Subject"
+            hideLabel
+            placeholder="Subject (leave empty to reply to the last email)"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          />
+        )}
+        <Textarea
+          key={mode}
+          label={mode === 'reply' ? 'Message' : 'Comment'}
+          hideLabel
+          rows={2}
+          placeholder={mode === 'reply' ? `Write to ${streamer.name}` : 'Share something with your team'}
+          value={mode === 'reply' ? reply : comment}
+          error={error}
+          onKeyDown={onKeyDown}
+          onChange={(e) => {
+            (mode === 'reply' ? setReply : setComment)(e.target.value);
+            setError(undefined);
+          }}
+        />
+        <div className="composer-send">
+          <span className="note">{shortcut} to send</span>
           <Button
             type="submit"
+            size="sm"
             variant={mode === 'reply' ? 'primary' : 'secondary'}
-            icon={mode === 'reply' ? Send : undefined}
+            icon={mode === 'reply' ? Send : StickyNote}
             loading={busy}
           >
             {mode === 'reply' ? 'Send message' : 'Add comment'}
           </Button>
         </div>
-      </form>
-    </Tabs>
+      </div>
+    </form>
   );
 }

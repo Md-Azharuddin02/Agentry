@@ -94,6 +94,12 @@ export const enrollmentsRoutes = Router()
       [id, channel],
     );
     const line = subject || `Re: ${last?.subject?.replace(/^(re:\s*)+/i, '') || 'your message'}`;
+    // Saved before it goes out: if the database is down, nothing is sent and trying again is safe.
+    const saved = await one<{ id: number }>(
+      `INSERT INTO messages (enrollment_id, streamer_id, channel, direction, status, subject, body, sent_by)
+       VALUES ($1, $2, $3, 'out', 'pending', $4, $5, $6) RETURNING id`,
+      [id, to.id, channel, channel === 'email' ? line : null, body, userOf(res).id],
+    );
     let externalId: string;
     try {
       externalId = await adapter.send(to, {
@@ -102,16 +108,23 @@ export const enrollmentsRoutes = Router()
         inReplyTo: last?.external_id ?? undefined,
       });
     } catch (e) {
+      await pool
+        .query('DELETE FROM messages WHERE id = $1', [saved?.id])
+        .catch((error) => console.error('unsent reply was not removed', error));
       if (!(e instanceof SendError)) console.error(`reply to enrollment ${id} failed`, e);
       throw new AppError('CHANNEL_ERROR', `Couldn't send: ${e instanceof SendError ? e.message : 'please try again'}.`);
     }
-    await pool.query(
-      `INSERT INTO messages (enrollment_id, streamer_id, channel, direction, subject, body, external_id, sent_by)
-       VALUES ($1, $2, $3, 'out', $4, $5, $6, $7)`,
-      [id, to.id, channel, channel === 'email' ? line : null, body, externalId, userOf(res).id],
-    );
-    await pool.query("UPDATE messages SET handled = true WHERE enrollment_id = $1 AND direction = 'in'", [id]);
-    // Answered by a person, so the next branch shouldn't react to the old reply.
-    await pool.query('UPDATE enrollments SET last_intent = NULL, updated_at = now() WHERE id = $1', [id]);
+    // It has gone out, so an error from here on would only make them send it twice.
+    try {
+      await pool.query("UPDATE messages SET status = 'sent', external_id = $2, created_at = now() WHERE id = $1", [
+        saved?.id,
+        externalId,
+      ]);
+      await pool.query("UPDATE messages SET handled = true WHERE enrollment_id = $1 AND direction = 'in'", [id]);
+      // Answered by a person, so the next branch shouldn't react to the old reply.
+      await pool.query('UPDATE enrollments SET last_intent = NULL, updated_at = now() WHERE id = $1', [id]);
+    } catch (e) {
+      console.error(`reply to enrollment ${id} was sent but not recorded`, e);
+    }
     res.json(ok);
   });
