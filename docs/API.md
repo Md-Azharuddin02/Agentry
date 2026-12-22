@@ -39,15 +39,22 @@ type EnrollmentStatus = 'active' | 'completed' | 'stopped' | 'needs_human' | 'en
 type Channel = 'discord' | 'email';
 type Intent = 'interested' | 'not_interested' | 'question' | 'goal_done' | 'out_of_office' | 'other';
 type Route = 'interested' | 'question' | 'not_interested' | 'no_reply' | 'other';
-type Target = string /* a later step id */ | 'end';
+type Target = string; // id of the step to go to; 'end' only in AI drafts
+type Check = 'replied' | 'has_discord' | 'has_email';
 
-type Step =
-  | { id: string; type: 'message'; channel: Channel; subject?: string; body: string; next?: Target } // body 1–4000 chars
-  | { id: string; type: 'wait'; days: number; next?: Target } // 0.01–60
-  | { id: string; type: 'branch'; routes: Record<Route, Target> }
-  | { id: string; type: 'stop' };
+// A missing target is an unfinished connection: allowed in a draft, refused on publish.
+type Step = { id: string; position?: { x: number; y: number } } & (
+  | { type: 'trigger'; next?: Target }
+  | { type: 'message'; channel: Channel; subject?: string; body: string; next?: Target } // body 1–4000 chars
+  | { type: 'wait'; days: number; next?: Target } // 0.01–60
+  | { type: 'branch'; routes: Partial<Record<Route, Target>> }
+  | { type: 'condition'; check: Check; yes?: Target; no?: Target }
+  | { type: 'check_goal'; yes?: Target; no?: Target }
+  | { type: 'update_status'; status: 'needs_human' | 'completed' | 'stopped'; next?: Target }
+  | { type: 'stop' }
+);
 
-type Sequence = { steps: Step[] }; // ≤ 50 steps; refs must exist and point forward; ≥ 1 message
+type Sequence = { steps: Step[] }; // ≤ 50 steps; rules: findProblems() in Frontend/src/lib/workflow.ts
 
 type Counts = { total: number; completed: number; in_progress: number; needs_human: number; dropped: number };
 
@@ -92,30 +99,45 @@ Template variables usable in `subject`/`body`: `{{first_name}}`, `{{name}}`, `{{
 // request
 { "email": "sam@agency.com", "password": "••••••••" }
 // 200 — also sets the session cookie
-{ "id": 1, "email": "sam@agency.com", "name": "Sam" }
+{ "id": 1, "email": "sam@agency.com", "name": "Sam", "role": "admin" }
 ```
 401 `Wrong email or password`.
 
 ### `POST /api/auth/logout` → `{ "ok": true }` (clears cookie, deletes session)
 
-### `GET /api/auth/me` → `{ id, email, name }` · 401 if not signed in
+### `GET /api/auth/me` → `{ id, email, name, role, organization }` · 401 if not signed in
+
+`organization` is its name. `role`: `admin | member`. Roles, and every endpoint below that mentions them, are proposed for the UI and not built in the backend yet.
 
 ## Team
 
-### `GET /api/users` → `[{ id, email, name, created_at }]`
+Admin only, except `GET /api/users`; members get 403 `FORBIDDEN`. **The backend must enforce this:** the UI only hides the controls. Nobody can change their own role or remove themselves, so an admin always remains.
+
+### `GET /api/users` → `[{ id, email, name, role }]`
 
 ### `POST /api/users`
 
 ```json
-{ "name": "Alex", "email": "alex@agency.com", "password": "min 8 chars" }
+{ "name": "Alex", "email": "alex@agency.com", "password": "min 8 chars", "role": "member" }
 ```
-→ `{ id, email, name }` · 400 `That email already has an account`
+→ `{ id, email, name, role }` · 400 `That email already has an account`. No email is sent; the admin passes on the password.
+
+### `PATCH /api/users/:id` `{ "role": "admin" }` → `User`
+
+### `DELETE /api/users/:id` → `{ "ok": true }`
+
+Ends their sessions right away. Their messages and comments keep their name; their campaigns are left without an owner.
+
+## Organization and notifications (proposed)
+
+- `GET /api/organization` → `{ name, timezone }`. `PATCH` takes any subset, admin only. `timezone` is an IANA name.
+- `GET /api/notifications` and `PUT /api/notifications` → `{ needs_reply, failures, connections, daily_summary }`, all booleans, for the signed-in user. Which emails Agentry sends them; the daily summary goes out at 9:00 in the organization's time zone.
 
 ## System
 
 ### `GET /api/status`
 
-What's connected — drives the setup banner and Team → Connections.
+What's connected — drives the setup banner and Settings → Connections. Never includes secrets.
 
 ```json
 {
@@ -135,7 +157,7 @@ What's connected — drives the setup banner and Team → Connections.
 
 ### `GET /api/campaigns`
 
-→ `[{ id, name, goal, status, created_at, ...Counts }]`, newest first.
+→ `CampaignRow[]`: `[{ id, name, goal, status, created_at, owner: { id, name } | null, channels: Channel[], last_activity_at, ...Counts }]`, newest first. `Campaign` includes these fields too.
 
 ### `POST /api/campaigns`
 
@@ -152,11 +174,7 @@ What's connected — drives the setup banner and Team → Connections.
 
 ### `PATCH /api/campaigns/:id`
 
-Any subset of `{ name, goal, goal_link, sequence }`.
-
-- `sequence` is validated with the plan rules; 400 lists every problem, e.g.
-  `{ "error": { "code": "VALIDATION_ERROR", "message": "Step 3 can only jump forward\nAdd at least one message" } }`.
-- Side effect: enrollments on a step that no longer exists → `needs_human`.
+Any subset of `{ name, goal, goal_link, owner_id }`. New campaigns are owned by their creator. The workflow is changed through the endpoints below.
 
 → updated `Campaign`.
 
@@ -164,7 +182,7 @@ Any subset of `{ name, goal, goal_link, sequence }`.
 
 ### `POST /api/campaigns/:id/launch`
 
-Validates the plan and that every channel it uses is configured, places not-yet-started streamers on step 1, sets status `active`.
+Needs a published workflow. Checks that every channel it uses is configured, places not-yet-started streamers on step 1, sets status `active`.
 → `Campaign` · 400 e.g. `The plan sends Discord messages, but the Discord bot is not set up yet`.
 
 ### `POST /api/campaigns/:id/pause` → `Campaign` (status `paused`; engine stops claiming its enrollments; replies are still recorded)
@@ -176,7 +194,7 @@ Resuming a paused campaign = `POST /launch` again.
 ```json
 { "description": "Discord DM first. Wait 2 days. If no reply, email. If they say yes, send the booking link." }
 ```
-`description` 10–4000 chars. → `Sequence` (**not saved**; the UI loads it into the builder and the user saves with `PATCH`).
+`description` 10–4000 chars. → `Sequence` (**not saved**; the UI loads it into the workflow editor, which saves it as the draft).
 422 `The AI couldn't draft that. Try rewording it.` · 503 when no AI key is configured. Typical latency 10–30 s.
 
 ## Streamers & enrollments
@@ -249,6 +267,61 @@ Sets `active`, runs the chosen step now. 400 `Pick a step to continue from` for 
 ```
 Sends on the channel (emails threaded), records the message with `sent_by`, marks this enrollment's inbound messages handled. Does **not** resume the plan.
 → `{ ok: true }` · 502 `Couldn't send: <reason>`.
+
+## Dashboard and streamer profiles (proposed)
+
+Added for the UI. The development sample API (`Frontend/mock/api.ts`) implements them; the backend does not yet, and needs `campaigns.owner_id` and a `comments` table. Types: `Shared/src/index.ts`.
+
+### `GET /api/dashboard` → `Dashboard`
+
+`{ active_campaigns, contacted, pending, conversions, activity: Activity[], failures: FailedExecution[] }`
+
+- `contacted`: streamers sent at least one message. `pending`: enrollments contacted, still active, no reply yet. `conversions`: completed enrollments.
+- `activity`: latest 12 messages and events. `failures`: every `failed` enrollment with its error. Retry = `POST /api/enrollments/:id/resume`.
+
+### `GET /api/streamers` → `StreamerRow[]`
+
+Contact fields, `campaigns`, `last_contact_at`, `last_reply_at`, and `status` from the campaign with the latest activity (null when in none).
+
+### `GET /api/streamers/:id` → `StreamerDetail` · 404
+
+Contact fields and notes, `participations` (one per campaign, latest activity first), `messages`, `events` and team `comments`.
+
+### `PATCH /api/streamers/:id`
+
+Any subset of `{ name, email, discord, notes }`. → `StreamerDetail` · 400 when neither an email nor Discord is left · 409 when another streamer has that email.
+
+### `POST /api/streamers/:id/comments`
+
+`{ "body": "…" }` → `Comment`. Internal: never sent to the streamer.
+
+## Workflows and execution logs (proposed)
+
+Added for the UI; same status as the section above. A campaign has one workflow in two versions: the **draft** being edited and the **published** one that streamers follow (`Campaign.sequence`). Needs `draft`, `published_at` and `edited_at` on `campaigns`.
+
+### `GET /api/workflows` → `WorkflowRow[]`
+
+One per campaign: `{ campaign_id, name, campaign_status, steps, channels, published_at, has_changes, edited_at }`. `has_changes` ignores where steps sit on the canvas.
+
+### `GET /api/campaigns/:id/workflow` → `WorkflowDetail`
+
+`WorkflowRow` plus `{ goal_link, in_progress, draft }`. `in_progress`: active streamers on a step of the published version.
+
+### `PUT /api/campaigns/:id/workflow`
+
+Body: `Sequence`. Saves the draft; unfinished steps are fine. The editor calls it about a second after each change. Last write wins: two people editing the same workflow can overwrite each other.
+
+### `POST /api/campaigns/:id/workflow/publish` → `WorkflowDetail`
+
+Validates the draft and makes it the published version. 400 lists every problem, one per line. Streamers on a step that no longer exists → `needs_human`.
+
+### `GET /api/executions` → `ExecutionRow[]`
+
+One per enrollment that has started, latest first: status, streamer, campaign, current step, last channel, error, `next_run_at`, `updated_at`. Retry = `POST /api/enrollments/:id/resume` with `{}`.
+
+### `GET /api/executions/:id` → `ExecutionDetail`
+
+By enrollment id. Adds `error_detail` (the provider's own error text) and `history` (messages, replies and events, oldest first).
 
 ## Inbox
 

@@ -10,3 +10,4 @@ dist
 coverage
 !.env.*.example
 !.dev.vars.example
+.claude

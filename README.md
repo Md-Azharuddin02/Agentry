@@ -2,7 +2,7 @@
 
 Outreach "chaser" for a streamer talent agency: set a goal for a group of streamers, define or describe how to chase them over Discord and email, and Agentry keeps going with each one until it's done.
 
-> **Status: scaffold.** The project structure, config, database schema, Docker and deployment files are in place. API endpoints answer `501 Not built yet`, and `/api/*` fails closed with `401` until sessions are implemented. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
+> **Status: UI in progress, backend scaffold.** Every screen is built and runs on sample data in development and on [staging](https://agentry-alpha.vercel.app/). API endpoints answer `501 Not built yet`, and `/api/*` fails closed with `401` until sessions are implemented. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Technology choices](docs/TECH-STACK.md) · [Execution plan](docs/EXECUTION-PLAN.md)
 
@@ -33,9 +33,12 @@ TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19
 │   ├── src/
 │   │   ├── main.tsx, App.tsx   router + layout
 │   │   ├── pages/              screens
-│   │   ├── components/         shared UI
-│   │   ├── lib/api.ts          typed fetch client (ApiRequestError)
-│   │   └── styles.css          design tokens
+│   │   ├── components/         layout/ (sidebar, headers) and ui/ (shared components)
+│   │   ├── dev/                component review page at /dev/components (pnpm dev only)
+│   │   ├── lib/                api client, data hooks, session, labels, import parser
+│   │   ├── tokens.css          design tokens (colours, type, sizes)
+│   │   └── styles.css          base styles + app shell
+│   ├── mock/                   sample API for `pnpm dev` and staging, never production
 │   ├── functions/              Cloudflare Pages Function: proxies /api and /hooks to the API
 │   ├── public/_headers         security + cache headers on Cloudflare
 │   ├── wrangler.toml           Cloudflare Pages project
@@ -79,7 +82,7 @@ cp Backend/.env.example Backend/.env && cp Backend/.env.test.example Backend/.en
 ```bash
 pnpm dev
 ```
-App on http://localhost:5173 (Vite proxies `/api` and `/hooks` to :4000).
+App on http://localhost:5173. `/api` is answered with built-in sample data that resets when the dev server restarts, and nothing is sent; sign in as `priya@northwind.example` with any password. To use the real API on :4000 instead, set `MOCK_API=off` in `Frontend/.env`.
 
 **Checks:**
 

@@ -1,0 +1,49 @@
+/* Design tokens: the only place raw colours, type sizes and control sizes are defined. */
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --text: #20242b;
+  /* --text-2 and white on --accent are slightly under 4.5:1 contrast: exact brand values kept by choice. */
+  --text-2: #777d83;
+  --accent: #d64536;
+  --accent-hover: #bf3a2c;
+  --accent-active: #a93225;
+  --border: #e1e3df;
+  --border-strong: #c6cac4;
+  --hover: #f0f1ef;
+  --selected: #fbefec;
+
+  --success: #21845b;
+  --warning: #b7791f;
+  --error: #b42318;
+  --error-hover: #96190f;
+  --info: #3567a8;
+
+  --font: "Geist Variable", system-ui, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, monospace;
+  /* font shorthand: weight size/line-height family */
+  --type-page: 600 24px / 32px var(--font);
+  --type-section: 600 17px / 24px var(--font);
+  --type-panel: 600 14px / 20px var(--font);
+  --type-body: 400 14px / 20px var(--font);
+  --type-table: 400 13px / 20px var(--font);
+  --type-label: 400 12px / 16px var(--font);
+  --type-button: 500 13px / 20px var(--font);
+  --type-mono: 400 12px / 16px var(--mono);
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+
+  --radius: 6px;
+  --control: 36px;
+  --control-sm: 30px;
+  --row: 44px;
+  --sidebar: 232px;
+  --banner: 0px; /* height of the sample data notice, when shown */
+  /* Only for layers that float above the page (menus, dialogs, toasts). */
+  --shadow: 0 4px 16px rgb(32 36 43 / 0.12);
+}

@@ -1,0 +1,62 @@
+/* Execution logs */
+.mono {
+  font: var(--type-mono);
+}
+.table .error-cell {
+  display: block;
+  max-width: 260px;
+}
+.execution {
+  margin: 0;
+  padding: var(--s2) 0;
+  list-style: none;
+  font: var(--type-table);
+}
+.execution > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 148px 16px minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s2) var(--s4);
+}
+.execution time {
+  padding-top: 2px;
+  font: var(--type-mono);
+  color: var(--text-2);
+}
+.execution svg {
+  margin-top: 2px;
+}
+/* The line joining one entry to the next. */
+.execution > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 30px;
+  bottom: -6px;
+  left: 183px;
+  border-left: 1px solid var(--border);
+}
+.error-detail {
+  overflow-x: auto;
+  margin: 0;
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font: var(--type-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 599px) {
+  .execution > li {
+    grid-template-columns: 16px minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .execution time {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .execution > li:not(:last-child)::after {
+    left: 23px;
+  }
+}
