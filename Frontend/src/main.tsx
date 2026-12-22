@@ -11,6 +11,7 @@ import './pages/pages.css';
 import './components/automation/automation.css';
 import './components/dashboard/dashboard.css';
 import './components/settings/settings.css';
+import './components/streamer/streamer.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html is missing #root');

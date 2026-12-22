@@ -315,6 +315,28 @@ test('a teammate replies by hand: threaded, credited, inbox cleared', async () =
     [failed.status, failed.body.error.message],
     [502, "Couldn't send: their email address was rejected."],
   );
+  assert.deepEqual(await many("SELECT 1 FROM messages WHERE body = 'x'"), [], 'an unsent reply leaves nothing behind');
+});
+
+test('a database problem never makes a teammate send the same reply twice', async () => {
+  await launch();
+  await drain();
+  const before = email.sent.length;
+  const send = () => admin('POST', '/enrollments/1/reply', { channel: 'email', body: 'once' });
+  const breakWhen = (rule: string) =>
+    pool.query(`ALTER TABLE messages ADD CONSTRAINT broken CHECK (NOT (body = 'once' AND ${rule})) NOT VALID`);
+  try {
+    await breakWhen("status = 'pending'");
+    assert.equal((await send()).status, 500);
+    assert.equal(email.sent.length, before, 'it could not be saved, so it was not sent');
+
+    await pool.query('ALTER TABLE messages DROP CONSTRAINT broken');
+    await breakWhen("status = 'sent'");
+    assert.equal((await send()).status, 200, 'it went out, so it is not reported as failed');
+    assert.equal(email.sent.length, before + 1);
+  } finally {
+    await pool.query('ALTER TABLE messages DROP CONSTRAINT IF EXISTS broken');
+  }
 });
 
 test('teammates get one email per round, only for what they chose', async () => {

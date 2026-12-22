@@ -1,0 +1,220 @@
+/* ---------- Conversation ---------- */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.chat > .panel-head {
+  flex-wrap: wrap;
+  padding-block: var(--s2);
+  border-bottom: 1px solid var(--border);
+}
+.chat .segmented {
+  height: var(--control-sm);
+}
+.chat .segmented button {
+  font: var(--type-label);
+}
+/* Reversed so it opens at the newest message and stays there as more arrive. */
+.thread {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s4) var(--s5);
+  background: var(--bg);
+}
+.thread:focus-visible {
+  outline-offset: -2px;
+}
+.thread > ol {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread-day {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font: var(--type-label);
+  font-weight: 600;
+}
+.thread-day::before,
+.thread-day::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+.thread-event {
+  align-self: center;
+  max-width: 85%;
+  font: var(--type-label);
+  color: var(--text-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.thread-event + .thread-event {
+  margin-top: calc(-1 * var(--s2));
+}
+
+.bubble-row {
+  align-self: flex-end;
+  display: flex;
+  gap: var(--s2);
+  max-width: min(80%, 620px);
+}
+.bubble-row.left {
+  align-self: flex-start;
+}
+.bubble-row.joined {
+  margin-top: calc(-1 * var(--s3));
+}
+.bubble-row.left.joined {
+  padding-left: calc(36px + var(--s2)); /* lines up under the picture above */
+}
+.bubble-row > div {
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  justify-items: end;
+  gap: var(--s1);
+  min-width: 0;
+}
+.bubble-row.left > div {
+  justify-items: start;
+}
+.bubble-meta,
+.bubble-meta > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+}
+.bubble-meta {
+  gap: 0 var(--s2);
+  font: var(--type-label);
+  color: var(--text-2);
+}
+.bubble-meta strong {
+  color: var(--text);
+}
+.bubble {
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px 4px 14px 14px;
+  font: var(--type-body);
+}
+.left > div > .bubble {
+  border-radius: 4px 14px 14px;
+}
+.joined > div > .bubble {
+  border-radius: 14px;
+}
+.bubble-in {
+  border-color: var(--border);
+  background: var(--surface);
+}
+.bubble-out {
+  background: var(--text);
+  color: var(--surface);
+}
+.bubble-automated {
+  background: var(--border);
+}
+.bubble-comment {
+  border-color: rgb(125 81 16 / 0.2);
+  background: var(--warning-tint);
+}
+.bubble-subject {
+  padding-bottom: var(--s1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bubble-failed {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  font: var(--type-label);
+  color: var(--error);
+}
+
+/* ---------- Message box ---------- */
+.composer {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4) var(--s4);
+  border-top: 1px solid var(--border);
+}
+.composer-comment {
+  background: var(--warning-tint);
+}
+.composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.composer-bar .input {
+  height: var(--control-sm);
+  padding-block: 0;
+  font: var(--type-label);
+}
+.composer-box {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.composer-box:focus-within {
+  outline: 2px solid var(--text);
+  outline-offset: -1px;
+}
+.composer-box .input,
+.composer-box .input:focus-visible {
+  border: 0;
+  outline: 0;
+  background: none;
+}
+.composer-box input.input {
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.composer-box textarea.input {
+  display: block;
+  min-height: 60px;
+  max-height: 180px;
+  resize: none;
+  field-sizing: content; /* grows with the text */
+}
+.composer-send {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s3);
+  padding: 0 var(--s2) var(--s2);
+}
+
+@media (max-width: 1100px) {
+  .chat {
+    height: min(760px, calc(100dvh - 164px));
+    min-height: 460px;
+  }
+}
+@media (max-width: 599px) {
+  .thread {
+    padding: var(--s3);
+  }
+  .bubble-row {
+    max-width: 92%;
+  }
+}
+@media (hover: none) {
+  .composer-send > .note {
+    display: none; /* no keyboard */
+  }
+}

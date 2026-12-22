@@ -6,7 +6,7 @@ export type TimelineItem = { key: string; at: string; campaign?: string } & (
   | { kind: 'event'; event: TimelineEvent }
 );
 
-/** Everything that happened with one streamer, newest first. */
+/** Everything that happened with one streamer, oldest first. */
 export function buildTimeline({ participations, messages, events, comments }: StreamerDetail): TimelineItem[] {
   const campaign = (id: number | null) => participations.find((p) => p.enrollment_id === id)?.campaign_name;
   const items: TimelineItem[] = [
@@ -31,5 +31,21 @@ export function buildTimeline({ participations, messages, events, comments }: St
       comment,
     })),
   ];
-  return items.sort((a, b) => b.at.localeCompare(a.at));
+  return items.sort((a, b) => a.at.localeCompare(b.at));
 }
+
+export const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString();
+
+const sender = (item: TimelineItem) => {
+  if (item.kind === 'comment') return `comment ${item.comment.author.id}`;
+  if (item.kind === 'event') return 'event';
+  const { direction, channel, sent_by, enrollment_id } = item.message;
+  return `${direction} ${channel} ${sent_by} ${enrollment_id}`;
+};
+
+/** Whether `item` carries on from the one before it: same person, same place, within five minutes. */
+export const continues = (previous: TimelineItem | undefined, item: TimelineItem) =>
+  previous !== undefined &&
+  sender(previous) === sender(item) &&
+  sameDay(previous.at, item.at) &&
+  Date.parse(item.at) - Date.parse(previous.at) < 5 * 60_000;
