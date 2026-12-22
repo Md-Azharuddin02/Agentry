@@ -11,7 +11,7 @@ envVarGroups:
       - key: DATABASE_SSL
         value: "true"
       - key: SMTP_HOST
-        value: smtp-relay.brevo.com
+        value: in-v3.mailjet.com
       - key: SMTP_PORT
         value: "587"
       - key: IMAP_HOST
@@ -52,6 +52,8 @@ services:
       - key: EMAIL_FROM_NAME
         sync: false
       - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_POSTAL_ADDRESS
         sync: false
       - key: EMAIL_REPLY_TO
         sync: false
@@ -98,6 +100,8 @@ services:
       - key: EMAIL_FROM_NAME
         sync: false
       - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_POSTAL_ADDRESS
         sync: false
       - key: EMAIL_REPLY_TO
         sync: false

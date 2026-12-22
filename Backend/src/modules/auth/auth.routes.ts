@@ -3,14 +3,18 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { one, pool } from '../../db/pool.js';
-import { AppError, parseBody } from '../../http/errors.js';
+import { AppError, invalid, parseBody } from '../../http/errors.js';
 import { userOf } from '../../http/requireUser.js';
-import { checkPassword, hashPassword } from './password.js';
-import { COOKIE, endSession, startSession } from './sessions.js';
+import { checkPassword, hashPassword, NewPassword } from './password.js';
+import { COOKIE, endSession, setPassword, startSession } from './sessions.js';
 
 const Login = z.object({
   email: z.string({ error: 'Enter your email.' }).trim().toLowerCase().max(200),
   password: z.string({ error: 'Enter your password.' }).max(200),
+});
+const PasswordChange = z.object({
+  current: z.string({ error: 'Enter your current password.' }).max(200, 'Your current password is wrong.'),
+  password: NewPassword,
 });
 
 // shortcut: counted in this process's memory, move to Postgres when the API runs as more than one instance
@@ -18,19 +22,22 @@ const WINDOW = 15 * 60_000;
 const MAX_TRIES = 10;
 const failures = new Map<string, { count: number; until: number }>();
 
+/** Counted before the slow check, so parallel guesses can't slip through. Clear the key when the password is right. */
+function countTry(key: string, message: string): void {
+  const now = Date.now();
+  for (const [k, f] of failures) if (f.until < now) failures.delete(k);
+  const failed = failures.get(key) ?? { count: 0, until: now + WINDOW };
+  if (failed.count >= MAX_TRIES) throw new AppError('RATE_LIMITED', message);
+  failures.set(key, { ...failed, count: failed.count + 1 });
+}
+
 /** Compared against when the email is unknown, so both cases take equally long. */
 const nobody = hashPassword('nobody');
 
 export const publicAuthRoutes = Router().post('/auth/login', async (req, res) => {
   const { email, password } = parseBody(Login, req.body);
-  const now = Date.now();
-  for (const [key, f] of failures) if (f.until < now) failures.delete(key);
   const key = `${req.ip} ${email}`;
-  const failed = failures.get(key) ?? { count: 0, until: now + WINDOW };
-  if (failed.count >= MAX_TRIES)
-    throw new AppError('RATE_LIMITED', 'Too many tries. Wait 15 minutes, then sign in again.');
-  // Counted before the slow check, so parallel guesses can't slip through.
-  failures.set(key, { ...failed, count: failed.count + 1 });
+  countTry(key, 'Too many tries. Wait 15 minutes, then sign in again.');
 
   const found = await one<User & { password_hash: string }>(
     'SELECT id, email, name, role, password_hash FROM users WHERE email = $1 AND removed_at IS NULL',
@@ -47,6 +54,17 @@ export const publicAuthRoutes = Router().post('/auth/login', async (req, res) =>
 export const authRoutes = Router()
   .post('/auth/logout', async (req, res) => {
     await endSession(res, req.cookies[COOKIE]);
+    res.json({ ok: true } satisfies Ok);
+  })
+  .put('/auth/password', async (req, res) => {
+    const { current, password } = parseBody(PasswordChange, req.body);
+    const { id } = userOf(res);
+    const key = `password ${id}`;
+    countTry(key, 'Too many tries. Wait 15 minutes, then try again.');
+    const row = await one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [id]);
+    if (!row || !(await checkPassword(current, row.password_hash))) throw invalid('Your current password is wrong.');
+    failures.delete(key);
+    await setPassword(id, await hashPassword(password), req.cookies[COOKIE]);
     res.json({ ok: true } satisfies Ok);
   })
   .get('/auth/me', async (_req, res) => {

@@ -105,6 +105,10 @@ Template variables usable in `subject`/`body`: `{{first_name}}`, `{{name}}`, `{{
 
 ### `POST /api/auth/logout` → `{ "ok": true }` (clears cookie, deletes session)
 
+### `PUT /api/auth/password` `{ "current": "…", "password": "min 8 chars" }` → `{ "ok": true }`
+
+Ends your other sessions and keeps this one. 400 `Your current password is wrong.` · 429 after 10 wrong tries in 15 minutes.
+
 ### `GET /api/auth/me` → `{ id, email, name, role, organization }` · 401 if not signed in
 
 `organization` is its name. `role`: `admin | member`.
@@ -123,6 +127,10 @@ Admin only, except `GET /api/users`; members get 403 `FORBIDDEN`. **The backend 
 → `{ id, email, name, role }` · 400 `That email already has an account`. No email is sent; the admin passes on the password.
 
 ### `PATCH /api/users/:id` `{ "role": "admin" }` → `User`
+
+### `PUT /api/users/:id/password` `{ "password": "min 8 chars" }` → `{ "ok": true }`
+
+For a teammate who is locked out. Ends all their sessions. Not for yourself: use `PUT /api/auth/password`.
 
 ### `DELETE /api/users/:id` → `{ "ok": true }`
 

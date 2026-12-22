@@ -29,6 +29,8 @@ export default function Modal({ title, onClose, children, footer, busy = false, 
       aria-labelledby={id}
       className={`modal modal-${placement}`}
       onCancel={(e) => {
+        // React also passes on the Escape of a dialog opened from inside this one.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         if (!busy) onClose();
       }}

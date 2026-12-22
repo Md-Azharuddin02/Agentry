@@ -76,6 +76,33 @@ test('email goes out with reply address, threading and unsubscribe headers', asy
   assert.match(mail, /List-Unsubscribe: <https:\/\/app\.test\/hooks\/unsubscribe\/1>/);
   assert.match(mail, /List-Unsubscribe-Post: List-Unsubscribe=One-Click/);
   assert.match(mail, /Unsubscribe: https:/);
+  assert.match(mail, /multipart\/alternative/);
+  assert.match(mail, /Content-Type: text\/html/);
+});
+
+test('the email design: safe text, clickable links, and a button for a closing link', async () => {
+  const { streamerHtml, teamHtml } = await import('../src/channels/template.js');
+  const html = streamerHtml({
+    agency: 'A & B',
+    address: '1 Main St <Floor 2>',
+    subject: 'Hi',
+    body: 'Hi <b>Ana</b>,\nsee https://a.test/x?a=1&b=2, then:\n\nPick a time here: https://cal.com/a.\n\nThanks',
+    unsubscribeUrl: 'https://app.test/u/1',
+  });
+  assert.ok(html.includes('A &#38; B') && !html.includes('<b>Ana'), 'typed text is never markup');
+  assert.ok(html.includes('<a href="https://a.test/x?a=1&#38;b=2" style'), 'the comma is not part of the link');
+  assert.match(html, /Pick a time here:<\/p><table[\s\S]*href="https:\/\/cal\.com\/a"[^>]*>Book a time<\/a>/);
+  assert.match(html, /href="https:\/\/app\.test\/u\/1"[^>]*>Unsubscribe<\/a>/);
+  assert.ok(html.includes('1 Main St &#60;Floor 2&#62;') && html.includes('<h1'));
+  const reply = streamerHtml({ agency: 'A', subject: 'Re: Hi', body: 'x' });
+  assert.ok(!reply.includes('Unsubscribe') && !reply.includes('<h1'));
+  const team = teamHtml({
+    subject: 'News',
+    items: [{ title: '<i>', detail: 'why' }],
+    action: { label: 'Open', url: 'https://app.test/inbox' },
+    settingsUrl: 'https://app.test/s',
+  });
+  assert.ok(team.includes('&#60;i&#62;') && team.includes('why') && team.includes('https://app.test/inbox'));
 });
 
 test('rejected addresses and anyone off the test list are not retried', async () => {

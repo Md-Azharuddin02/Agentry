@@ -1,5 +1,5 @@
 import type { Role, User } from '@agentry/shared';
-import { Check, Ellipsis, Minus, Plus, ShieldCheck, Trash2, UserRound, Users } from 'lucide-react';
+import { Check, Ellipsis, KeyRound, Minus, Plus, ShieldCheck, Trash2, UserRound, Users } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { useUser } from '../../lib/session';
@@ -11,13 +11,14 @@ import Dropdown from '../ui/Dropdown';
 import EmptyState from '../ui/EmptyState';
 import { useToast } from '../ui/Toast';
 import AddMemberDialog from './AddMemberDialog';
+import PasswordDialog from './PasswordDialog';
 
 const roles: Record<Role, string> = { admin: 'Admin', member: 'Member' };
 const permissions: [string, Record<Role, boolean>][] = [
   ['Create, launch and delete campaigns', { admin: true, member: true }],
   ['Edit and publish workflows', { admin: true, member: true }],
   ['Message streamers and handle replies', { admin: true, member: true }],
-  ['Add and remove team members, change roles', { admin: true, member: false }],
+  ['Add and remove team members, change roles, set passwords', { admin: true, member: false }],
   ['Change organization settings', { admin: true, member: false }],
 ];
 
@@ -27,6 +28,7 @@ export default function Team() {
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState<{ kind: 'role' | 'remove'; user: User }>();
+  const [resetting, setResetting] = useState<User>();
   const isAdmin = me.role === 'admin';
 
   const user = asking?.user;
@@ -97,6 +99,7 @@ export default function Team() {
                             icon: u.role === 'admin' ? UserRound : ShieldCheck,
                             onSelect: () => setAsking({ kind: 'role', user: u }),
                           },
+                          { label: 'Set new password', icon: KeyRound, onSelect: () => setResetting(u) },
                           {
                             label: 'Remove from team',
                             icon: Trash2,
@@ -158,6 +161,7 @@ export default function Team() {
           }}
         />
       )}
+      {resetting && <PasswordDialog teammate={resetting} onClose={() => setResetting(undefined)} />}
       {asking && user && (
         <ConfirmDialog
           title={

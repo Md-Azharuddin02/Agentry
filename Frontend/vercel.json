@@ -1,6 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/((?!api/|hooks/|assets/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "has": [{ "type": "host", "value": "agentry-alpha.vercel.app" }],
+      "destination": "https://agentry-api-4wgb.onrender.com/api/:path*"
+    },
+    {
+      "source": "/hooks/:path*",
+      "has": [{ "type": "host", "value": "agentry-alpha.vercel.app" }],
+      "destination": "https://agentry-api-4wgb.onrender.com/hooks/:path*"
+    },
+    { "source": "/((?!api/|hooks/|assets/).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -11,8 +11,9 @@ function strings(value: unknown): string[] {
 
 const page = (title: string, body: string) => `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title>
-<body style="font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:15vh auto;padding:0 1rem;color:#20242b">
-<h1 style="font-size:1.5rem">${title}</h1>${body}</body></html>`;
+<body style="font:16px/1.5 system-ui,sans-serif;margin:0;padding:15vh 1rem;background:#f6f7f5;color:#20242b">
+<main style="max-width:26rem;margin:auto;padding:2rem;background:#fff;border:1px solid #e1e3df;border-top:3px solid #d64536;border-radius:6px">
+<h1 style="margin:0;font-size:1.25rem">${title}</h1>${body}</main></body></html>`;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -39,7 +40,7 @@ export const webhooksRoutes = Router()
     res.send(
       page(
         'Unsubscribe',
-        '<p>Stop getting these messages?</p><form method="post"><button style="font:inherit;padding:.5rem 1rem">Unsubscribe</button></form>',
+        '<p>Stop getting these messages?</p><form method="post"><button style="font:inherit;font-weight:600;padding:.6rem 1.25rem;border:0;border-radius:6px;background:#bf3a2c;color:#fff;cursor:pointer">Unsubscribe</button></form>',
       ),
     );
   })

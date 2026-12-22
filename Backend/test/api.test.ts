@@ -56,9 +56,34 @@ test('members cannot manage the team or organization', async () => {
     ['POST', '/users', added],
     ['PATCH', '/users/2', { role: 'admin' }],
     ['DELETE', '/users/1', undefined],
+    ['PUT', '/users/1/password', { password: PASSWORD }],
     ['PATCH', '/organization', { name: 'Mine' }],
   ] as const)
     assert.equal((await member(method, path, body)).status, 403, `${method} ${path}`);
+});
+
+test('passwords: change your own, or set one for a teammate', async () => {
+  await admin('POST', '/users', { name: 'Kim', email: 'kim@a.test', password: PASSWORD, role: 'member' });
+  const here = await signIn('kim@a.test');
+  const elsewhere = await signIn('kim@a.test');
+  const change = (current: string, password: string) => here('PUT', '/auth/password', { current, password });
+  assert.equal((await change('wrong one', 'brand new pass')).status, 400);
+  assert.equal((await change(PASSWORD, 'short')).status, 400);
+  assert.equal((await change(PASSWORD, 'brand new pass')).status, 200);
+  const { status, body: kim } = await here('GET', '/auth/me');
+  assert.equal(status, 200, 'still signed in here');
+  assert.equal((await elsewhere('GET', '/auth/me')).status, 401, 'signed out elsewhere');
+  assert.equal((await (await signIn('kim@a.test'))('GET', '/auth/me')).status, 401, 'the old password stops working');
+
+  assert.equal((await admin('PUT', '/users/1/password', { password: PASSWORD })).status, 400, 'not your own');
+  assert.equal((await admin('PUT', '/users/999/password', { password: PASSWORD })).status, 404);
+  assert.equal((await admin('PUT', `/users/${kim.id}/password`, { password: PASSWORD })).status, 200);
+  assert.equal((await here('GET', '/auth/me')).status, 401);
+  const back = await signIn('kim@a.test');
+  assert.equal((await back('GET', '/auth/me')).status, 200);
+  for (let i = 0; i < 10; i++) await back('PUT', '/auth/password', { current: 'guess', password: PASSWORD });
+  assert.equal((await back('PUT', '/auth/password', { current: PASSWORD, password: PASSWORD })).status, 429);
+  await admin('DELETE', `/users/${kim.id}`);
 });
 
 test('team: add, change role, remove, and keep an admin', async () => {

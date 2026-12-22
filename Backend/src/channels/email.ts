@@ -3,6 +3,7 @@ import { createTransport } from 'nodemailer';
 import { env, features } from '../config/env.js';
 import { createMailbox } from './mailbox.js';
 import { checkRecipient } from './recipients.js';
+import { streamerHtml, type TeamMail, teamHtml, teamText } from './template.js';
 import { type ChannelAdapter, PermanentSendError, SendError } from './types.js';
 
 const CHECK_MS = 60_000;
@@ -19,6 +20,7 @@ const transport = createTransport({
   socketTimeout: 20_000,
 });
 const from = { name: env.EMAIL_FROM_NAME, address: env.EMAIL_FROM_ADDRESS ?? '' };
+const address = env.EMAIL_POSTAL_ADDRESS;
 
 interface SmtpError {
   code?: string;
@@ -37,8 +39,8 @@ export function readSmtpError(e: SmtpError): SendError {
 }
 
 /** To a teammate, never to a streamer. */
-export const sendTeamEmail = async (to: string, subject: string, text: string): Promise<void> => {
-  await transport.sendMail({ from, to, subject, text });
+export const sendTeamEmail = async (to: string, mail: TeamMail): Promise<void> => {
+  await transport.sendMail({ from, to, subject: mail.subject, text: teamText(mail), html: teamHtml(mail) });
 };
 
 export function createEmail(): ChannelAdapter {
@@ -90,7 +92,10 @@ export function createEmail(): ChannelAdapter {
           to: { name: to.name, address: to.email },
           replyTo: env.EMAIL_REPLY_TO,
           subject,
-          text: unsubscribeUrl ? `${body}\n\n--\nDon't want these emails? Unsubscribe: ${unsubscribeUrl}` : body,
+          text: unsubscribeUrl
+            ? `${body}\n\n--\n${[from.name, address].filter(Boolean).join('\n')}\nDon't want these emails? Unsubscribe: ${unsubscribeUrl}`
+            : body,
+          html: streamerHtml({ agency: from.name, address, subject: subject ?? '', body, unsubscribeUrl }),
           messageId,
           inReplyTo,
           references: inReplyTo,

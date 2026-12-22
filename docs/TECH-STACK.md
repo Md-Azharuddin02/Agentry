@@ -27,7 +27,7 @@ Guiding rules:
 | API contract          | `Shared/` package of TypeScript types used by both sides                    | Free                | OpenAPI codegen, tRPC                |
 | Auth                  | Email/password, `node:crypto` scrypt, sessions in Postgres, `cookie-parser` | Free                | Passport, JWT, Auth0/Clerk           |
 | Discord               | discord.js (official bot, gateway)                                          | Free                | Raw REST, user-account automation    |
-| Email out             | nodemailer → **Brevo** SMTP (free: 300/day)                                 | Free                | Resend, Postmark, SES                |
+| Email out             | nodemailer → **Mailjet** SMTP (free: 200/day)                               | Free                | Resend, Postmark, SES                |
 | Email in              | imapflow + mailparser on a **Gmail** reply mailbox                          | Free                | Provider inbound webhooks (paid)     |
 | Booking detection     | **Cal.com** webhook (free plan)                                             | Free                | Calendly (webhooks need a paid plan) |
 | AI                    | Google Gemini over HTTPS, structured outputs                                | Free tier, optional | Claude, rules only                   |
@@ -119,11 +119,11 @@ Passport or JWTs would add attack surface without benefit, and hosted auth (Cler
 
 An official-API bot connected to Discord's gateway gets streamers' DM replies in real time, with no polling, and the library handles reconnects and rate limits. Discord only lets a bot DM users who share a server with it, which is an explicit product constraint and is shown in the UI. Automating a personal user account is rejected: it breaks Discord's Terms of Service and risks the agency's account.
 
-### Email: Brevo SMTP out, Gmail IMAP in (both free)
+### Email: Mailjet SMTP out, Gmail IMAP in (both free)
 
-- **Brevo:** the free tier allows 300 emails a day. It uses standard SMTP through nodemailer, so the code doesn't depend on Brevo, and another provider can be swapped in with env vars alone.
-- **Inbound:** Brevo's free tier can't receive email. Outgoing mail therefore sets `Reply-To` to a Gmail mailbox (logging in with an app password), which **imapflow** reads and **mailparser** parses. The team can also see replies in that normal inbox.
-- **Demo limit:** 300 a day is about one campaign's first wave. The engine queues anything over the limit until the next day.
+- **Mailjet:** the free tier allows 200 emails a day and 6,000 a month. It uses standard SMTP through nodemailer, so the code doesn't depend on Mailjet, and another provider can be swapped in with env vars alone.
+- **Inbound:** The free tier isn't used to receive email. Outgoing mail therefore sets `Reply-To` to a Gmail mailbox (logging in with an app password), which **imapflow** reads and **mailparser** parses. The team can also see replies in that normal inbox.
+- **Demo limit:** 200 a day is about one campaign's first wave. The engine queues anything over the limit until the next day.
 - **Upgrade path:** a paid provider with inbound webhooks and a dedicated sending domain.
 
 ### Google Gemini (optional, free tier)
@@ -186,7 +186,7 @@ The API is deployed as a Docker image from the `render.yaml` blueprint, which gi
 | Render                      | API hosting                     | Blueprint + the env vars in `Backend/.env.example`                         |
 | Cloudflare                  | Frontend + keep-alive Worker    | Pages project with `API_ORIGIN`; Worker `HEALTH_URL`                       |
 | Discord Developer Portal    | Bot                             | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`; Server Members intent switched on |
-| Brevo                       | Sending email                   | `SMTP_USER`, `SMTP_PASS`, verified `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` |
+| Mailjet                     | Sending email                   | `SMTP_USER`, `SMTP_PASS`, verified `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` |
 | Gmail (or any IMAP mailbox) | Receiving replies               | `EMAIL_REPLY_TO`, `IMAP_USER`, `IMAP_PASS` (app password)                  |
 | Cal.com                     | Goal detection                  | Webhook → `https://<pages-domain>/hooks/goal/<token>`                      |
 | Google AI Studio (optional) | AI                              | `GEMINI_API_KEY`                                                           |
@@ -194,9 +194,9 @@ The API is deployed as a Docker image from the `render.yaml` blueprint, which gi
 
 ## Moving from demo to production
 
-| Demo (free)                              | Production                                                                |
-| ---------------------------------------- | ------------------------------------------------------------------------- |
-| Render free + keep-alive cron            | Render paid always-on instance                                            |
-| Neon free                                | Neon paid (more compute hours, longer history)                            |
-| Brevo free, 300/day, from a free mailbox | Paid sending with a verified domain (SPF/DKIM/DMARC) and inbound webhooks |
-| AI optional                              | AI on                                                                     |
+| Demo (free)                                | Production                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------- |
+| Render free + keep-alive cron              | Render paid always-on instance                                            |
+| Neon free                                  | Neon paid (more compute hours, longer history)                            |
+| Mailjet free, 200/day, from a free mailbox | Paid sending with a verified domain (SPF/DKIM/DMARC) and inbound webhooks |
+| AI optional                                | AI on                                                                     |
