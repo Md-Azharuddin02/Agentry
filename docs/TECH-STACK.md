@@ -3,7 +3,7 @@
 The client fixed **Node.js 24 + Express, React 19, a SQL database, pnpm, and a frontend on Cloudflare.** On top of that:
 
 - **TypeScript** is used everywhere.
-- This is a **demo for the client**, so every hosted service runs on a **free tier**. The one optional exception is the Claude API, which is pay-per-use.
+- This is a **demo for the client**, so every hosted service runs on a **free tier**. AI is optional; reading replies with it needs a paid Gemini key.
 
 Everything else below is chosen so that a small, non-specialist team can run it, using the fewest moving parts that meet the requirements in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -15,30 +15,30 @@ Guiding rules:
 
 ## Summary
 
-| Layer                 | Choice                                                                      | Cost                      | Rejected alternatives                |
-| --------------------- | --------------------------------------------------------------------------- | ------------------------- | ------------------------------------ |
-| Language              | TypeScript (strict) across backend, frontend, shared types and infra        | Free                      | Plain JavaScript                     |
-| Runtime               | Node.js 24 (LTS)                                                            | Free                      | (required)                           |
-| HTTP                  | Express 5                                                                   | Free                      | Fastify, NestJS                      |
-| Database              | PostgreSQL on **Neon** (free tier)                                          | Free                      | MySQL, SQLite, MongoDB               |
-| DB access             | `pg` + hand-written SQL, numbered `.sql` migrations                         | Free                      | Prisma, Drizzle, Knex                |
-| Job queue / scheduler | Postgres table + `FOR UPDATE SKIP LOCKED`, in-process loop                  | Free                      | Redis + BullMQ, pg-boss              |
-| Validation            | zod: request bodies, env vars, plan documents, AI output                    | Free                      | Joi, ajv                             |
-| API contract          | `Shared/` package of TypeScript types used by both sides                    | Free                      | OpenAPI codegen, tRPC                |
-| Auth                  | Email/password, `node:crypto` scrypt, sessions in Postgres, `cookie-parser` | Free                      | Passport, JWT, Auth0/Clerk           |
-| Discord               | discord.js (official bot, gateway)                                          | Free                      | Raw REST, user-account automation    |
-| Email out             | nodemailer → **Brevo** SMTP (free: 300/day)                                 | Free                      | Resend, Postmark, SES                |
-| Email in              | imapflow + mailparser on a **Gmail** reply mailbox                          | Free                      | Provider inbound webhooks (paid)     |
-| Booking detection     | **Cal.com** webhook (free plan)                                             | Free                      | Calendly (webhooks need a paid plan) |
-| AI                    | Anthropic SDK, Claude Opus 5.5, structured outputs                          | **Pay per use, optional** | OpenAI, rules only                   |
-| Frontend              | React 19 + Vite, React Router 7, plain CSS with design tokens               | Free                      | Next.js, Tailwind, component kit     |
-| Frontend hosting      | **Cloudflare Pages** + a Pages Function proxy                               | Free                      | Workers static assets, Netlify       |
-| API hosting           | **Render** free web service (Docker)                                        | Free                      | Fly.io, Railway (no free tier), VPS  |
-| Keep-alive            | **Cloudflare Worker cron** pinging `/health` every 10 min                   | Free                      | UptimeRobot, Render paid plan        |
-| Containers            | Docker multi-stage images + docker compose for local                        | Free                      | (none)                               |
-| CI                    | GitHub Actions: typecheck, test with a Postgres service, build              | Free                      | (none)                               |
-| Tests                 | `node:test` via `tsx`, against a real Postgres test database                | Free                      | Jest, Vitest, mocked DB              |
-| Package manager       | pnpm workspace (`Backend`, `Frontend`, `Shared`, `Infra/*`)                 | Free                      | (required)                           |
+| Layer                 | Choice                                                                      | Cost                | Rejected alternatives                |
+| --------------------- | --------------------------------------------------------------------------- | ------------------- | ------------------------------------ |
+| Language              | TypeScript (strict) across backend, frontend, shared types and infra        | Free                | Plain JavaScript                     |
+| Runtime               | Node.js 24 (LTS)                                                            | Free                | (required)                           |
+| HTTP                  | Express 5                                                                   | Free                | Fastify, NestJS                      |
+| Database              | PostgreSQL on **Neon** (free tier)                                          | Free                | MySQL, SQLite, MongoDB               |
+| DB access             | `pg` + hand-written SQL, numbered `.sql` migrations                         | Free                | Prisma, Drizzle, Knex                |
+| Job queue / scheduler | Postgres table + `FOR UPDATE SKIP LOCKED`, in-process loop                  | Free                | Redis + BullMQ, pg-boss              |
+| Validation            | zod: request bodies, env vars, plan documents, AI output                    | Free                | Joi, ajv                             |
+| API contract          | `Shared/` package of TypeScript types used by both sides                    | Free                | OpenAPI codegen, tRPC                |
+| Auth                  | Email/password, `node:crypto` scrypt, sessions in Postgres, `cookie-parser` | Free                | Passport, JWT, Auth0/Clerk           |
+| Discord               | discord.js (official bot, gateway)                                          | Free                | Raw REST, user-account automation    |
+| Email out             | nodemailer → **Brevo** SMTP (free: 300/day)                                 | Free                | Resend, Postmark, SES                |
+| Email in              | imapflow + mailparser on a **Gmail** reply mailbox                          | Free                | Provider inbound webhooks (paid)     |
+| Booking detection     | **Cal.com** webhook (free plan)                                             | Free                | Calendly (webhooks need a paid plan) |
+| AI                    | Google Gemini over HTTPS, structured outputs                                | Free tier, optional | Claude, rules only                   |
+| Frontend              | React 19 + Vite, React Router 7, plain CSS with design tokens               | Free                | Next.js, Tailwind, component kit     |
+| Frontend hosting      | **Cloudflare Pages** + a Pages Function proxy                               | Free                | Workers static assets, Netlify       |
+| API hosting           | **Render** free web service (Docker)                                        | Free                | Fly.io, Railway (no free tier), VPS  |
+| Keep-alive            | **Cloudflare Worker cron** pinging `/health` every 10 min                   | Free                | UptimeRobot, Render paid plan        |
+| Containers            | Docker multi-stage images + docker compose for local                        | Free                | (none)                               |
+| CI                    | GitHub Actions: typecheck, test with a Postgres service, build              | Free                | (none)                               |
+| Tests                 | `node:test` via `tsx`, against a real Postgres test database                | Free                | Jest, Vitest, mocked DB              |
+| Package manager       | pnpm workspace (`Backend`, `Frontend`, `Shared`, `Infra/*`)                 | Free                | (required)                           |
 
 ## Decisions in detail
 
@@ -103,7 +103,7 @@ zod validates the places where untrusted data enters:
 - **Env vars** (`Backend/src/config/env.ts`): the server refuses to start and lists every bad or missing value.
 - **Request bodies**: `parseBody` returns a 400 `VALIDATION_ERROR`.
 - **Plan documents**: the same schema checks manual saves and AI drafts.
-- **AI output**: the schema is passed to Claude as the structured-output format, and the result is re-checked.
+- **AI output**: the schema is passed to Gemini as the structured-output format, and the result is re-checked.
 
 ### Auth without a library
 
@@ -126,11 +126,11 @@ An official-API bot connected to Discord's gateway gets streamers' DM replies in
 - **Demo limit:** 300 a day is about one campaign's first wave. The engine queues anything over the limit until the next day.
 - **Upgrade path:** a paid provider with inbound webhooks and a dedicated sending domain.
 
-### Claude (optional, pay per use)
+### Google Gemini (optional, free tier)
 
-- **Model:** `claude-opus-5-5`, with `effort: low` for classifying replies (short and frequent) and `medium` for drafting plans.
-- **Output:** structured outputs (`messages.parse` + zod) guarantee JSON in the expected shape, and the server still re-validates it.
-- **Cost:** a few dollars a month at demo volume. It's the only part of the stack that isn't free.
+- **Model:** `gemini-helium`, with low thinking for replies and medium for drafting. Called with `fetch`, so there is no SDK to maintain.
+- **Output:** structured outputs give JSON in the expected shape, and the server still re-validates it.
+- **Free tier:** used for drafting only. Google may use what is sent to improve its products, and its terms forbid sending personal information, so reading replies is a separate switch meant for a paid key.
 - **Without a key**, the demo still works:
   - replies are sorted by conservative keyword rules, and anything unclear goes to a human;
   - "describe it" drafting is switched off, while the manual plan builder keeps working.
@@ -179,18 +179,18 @@ The API is deployed as a Docker image from the `render.yaml` blueprint, which gi
 
 ## Accounts and secrets required (all free)
 
-| Service                            | Needed for                      | Config                                                                     |
-| ---------------------------------- | ------------------------------- | -------------------------------------------------------------------------- |
-| GitHub                             | Source code, CI, Render deploys | repository                                                                 |
-| Neon                               | Database                        | `DATABASE_URL`, `DATABASE_SSL=true`                                        |
-| Render                             | API hosting                     | Blueprint + the env vars in `Backend/.env.example`                         |
-| Cloudflare                         | Frontend + keep-alive Worker    | Pages project with `API_ORIGIN`; Worker `HEALTH_URL`                       |
-| Discord Developer Portal           | Bot                             | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`; Server Members intent switched on |
-| Brevo                              | Sending email                   | `SMTP_USER`, `SMTP_PASS`, verified `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` |
-| Gmail (or any IMAP mailbox)        | Receiving replies               | `EMAIL_REPLY_TO`, `IMAP_USER`, `IMAP_PASS` (app password)                  |
-| Cal.com                            | Goal detection                  | Webhook → `https://<pages-domain>/hooks/goal/<token>`                      |
-| Anthropic Console (optional, paid) | AI                              | `ANTHROPIC_API_KEY`                                                        |
-| (none)                             | First login                     | `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                            |
+| Service                     | Needed for                      | Config                                                                     |
+| --------------------------- | ------------------------------- | -------------------------------------------------------------------------- |
+| GitHub                      | Source code, CI, Render deploys | repository                                                                 |
+| Neon                        | Database                        | `DATABASE_URL`, `DATABASE_SSL=true`                                        |
+| Render                      | API hosting                     | Blueprint + the env vars in `Backend/.env.example`                         |
+| Cloudflare                  | Frontend + keep-alive Worker    | Pages project with `API_ORIGIN`; Worker `HEALTH_URL`                       |
+| Discord Developer Portal    | Bot                             | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`; Server Members intent switched on |
+| Brevo                       | Sending email                   | `SMTP_USER`, `SMTP_PASS`, verified `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` |
+| Gmail (or any IMAP mailbox) | Receiving replies               | `EMAIL_REPLY_TO`, `IMAP_USER`, `IMAP_PASS` (app password)                  |
+| Cal.com                     | Goal detection                  | Webhook → `https://<pages-domain>/hooks/goal/<token>`                      |
+| Google AI Studio (optional) | AI                              | `GEMINI_API_KEY`                                                           |
+| (none)                      | First login                     | `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                            |
 
 ## Moving from demo to production
 

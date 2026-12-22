@@ -34,7 +34,10 @@ const Env = z
     ADMIN_EMAIL: optional,
     ADMIN_PASSWORD: optional,
 
-    ANTHROPIC_API_KEY: optional,
+    /** Google Gemini: drafts workflows. */
+    GEMINI_API_KEY: optional,
+    /** Also send unclear replies to Gemini. Off by default: Google's free tier must not be given personal information. */
+    AI_READ_REPLIES: z.stringbool().default(false),
 
     DISCORD_BOT_TOKEN: optional,
     DISCORD_GUILD_ID: optional,
@@ -76,4 +79,6 @@ export const features = {
   discord: Boolean(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID),
   emailOut: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS && env.EMAIL_FROM_ADDRESS),
   emailIn: Boolean(env.IMAP_HOST && env.IMAP_USER && env.IMAP_PASS),
+  ai: Boolean(env.GEMINI_API_KEY),
+  aiReplies: Boolean(env.GEMINI_API_KEY && env.AI_READ_REPLIES),
 };

@@ -8,7 +8,7 @@ Docs: [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Te
 
 ## Stack (all free tiers)
 
-TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19 + Vite · pnpm workspace · Render (API) · Cloudflare Pages (frontend) · Cloudflare Worker cron (keep-alive) · discord.js · Brevo SMTP + Gmail IMAP · Claude API (optional).
+TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19 + Vite · pnpm workspace · Render (API) · Cloudflare Pages (frontend) · Cloudflare Worker cron (keep-alive) · discord.js · Brevo SMTP + Gmail IMAP · Google Gemini (optional).
 
 ## Folder structure
 
@@ -25,7 +25,7 @@ TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19
 │   │   │                       streamers, enrollments, executions, inbox, webhooks, system)
 │   │   ├── engine/             runs every streamer's plan, handles replies, emails the team
 │   │   ├── channels/           email (Brevo SMTP), reply mailbox (IMAP), Discord bot
-│   │   └── ai/                 keyword rules that read replies
+│   │   └── ai/                 Gemini drafting and reply reading, keyword rules
 │   ├── test/                   node:test against a real Postgres test DB
 │   ├── Dockerfile
 │   └── .env.example

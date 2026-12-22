@@ -399,7 +399,7 @@ export function createMockApi() {
         discord: { enabled: true, connected: true, error: null },
         email: { enabled: true, receiving: true, connected: false, error: 'The mailbox password was rejected.' },
       },
-      ai: true,
+      ai: { enabled: true, reads_replies: true },
     }),
     'GET /dashboard': dashboard,
 

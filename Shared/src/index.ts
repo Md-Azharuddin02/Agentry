@@ -295,7 +295,7 @@ export interface SystemStatus {
     discord: { enabled: boolean; connected: boolean; error: string | null };
     email: { enabled: boolean; receiving: boolean; connected: boolean; error: string | null };
   };
-  ai: boolean;
+  ai: { enabled: boolean; reads_replies: boolean };
 }
 
 // ---------- request bodies ----------

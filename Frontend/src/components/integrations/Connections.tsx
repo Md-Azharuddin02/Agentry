@@ -96,9 +96,16 @@ export default function Connections() {
             <p className="tone-error">Replies aren't being received: no mailbox is set up.</p>
           )}
         </Connection>
-        <Connection icon={Sparkles} name="AI" state={data.ai ? 'connected' : 'off'} settings={['ANTHROPIC_API_KEY']}>
-          <p>Drafts workflows and reads replies.</p>
-          {!data.ai && <p className="note">Without it, unclear replies are handed to a person.</p>}
+        <Connection
+          icon={Sparkles}
+          name="AI"
+          state={data.ai.enabled ? 'connected' : 'off'}
+          settings={['GEMINI_API_KEY', 'AI_READ_REPLIES']}
+        >
+          <p>Google Gemini drafts workflows and can read replies.</p>
+          {!data.ai.reads_replies && (
+            <p className="note">Reading replies is off: unclear ones are handed to a person.</p>
+          )}
         </Connection>
         <Connection icon={CalendarCheck} name="Booking and forms">
           <p>

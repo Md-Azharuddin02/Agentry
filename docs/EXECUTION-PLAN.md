@@ -17,10 +17,10 @@ Nothing here blocks local development, but each item blocks its integration phas
 | 0.5 | Discord: agency server exists; application + bot created; Server Members intent; bot added to server | Client (guided by README) | Phase 4 |
 | 0.6 | Brevo account; sender address verified (ideally a domain with SPF/DKIM)                              | Client                    | Phase 4 |
 | 0.7 | Reply mailbox (e.g. Gmail) with 2-step verification + app password                                   | Client                    | Phase 4 |
-| 0.8 | Anthropic Console account + API key                                                                  | Client                    | Phase 5 |
+| 0.8 | Google AI Studio (Gemini) API key                                                                    | Client                    | Phase 5 |
 | 0.9 | Cal.com account with the intro-call event                                                            | Client                    | Phase 6 |
 
-> **Dec 2026:** the code for Phases 1–4 is built and passes its tests on real Postgres. Still to do in Phase 4: a first live test with a real Brevo account, reply mailbox and Discord bot. Phase 5 (Claude) isn't started.
+> **Dec 2026:** the code for Phases 1–4 is built and passes its tests on real Postgres. Still to do in Phase 4: a first live test with a real Brevo account, reply mailbox and Discord bot. Phase 5 (Gemini) is built and tested with simulated answers; its quality checks below need a real key.
 
 ## Phase 1 — Foundation (2 d)
 
