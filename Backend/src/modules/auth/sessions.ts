@@ -25,6 +25,15 @@ export async function startSession(res: Response, userId: number): Promise<void>
   res.cookie(COOKIE, token, { ...cookie, maxAge: DAYS * 86_400_000 });
 }
 
+/** Saves a new password and signs the person out everywhere, except in the session holding `keepToken`. */
+export async function setPassword(userId: number, passwordHash: string, keepToken = ''): Promise<void> {
+  await pool.query(
+    `WITH changed AS (UPDATE users SET password_hash = $2 WHERE id = $1)
+     DELETE FROM sessions WHERE user_id = $1 AND token <> $3`,
+    [userId, passwordHash, hash(keepToken)],
+  );
+}
+
 export async function endSession(res: Response, token: string): Promise<void> {
   await pool.query('DELETE FROM sessions WHERE token = $1', [hash(token)]);
   res.clearCookie(COOKIE, cookie);

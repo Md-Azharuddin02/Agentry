@@ -2,13 +2,13 @@
 
 Outreach "chaser" for a streamer talent agency: set a goal for a group of streamers, define or describe how to chase them over Discord and email, and Agentry keeps going with each one until it's done.
 
-> **Status: backend built, not yet connected to real accounts.** The API, database and workflow engine run and are tested locally; Brevo, the reply mailbox and Discord still need a first test with real accounts. [Staging](https://agentry-alpha.vercel.app/) runs on sample data until its API is hosted. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
+> **Status: working locally with real accounts, not hosted yet.** Email through Mailjet, Discord messages and Gemini drafts have been tested live; the reply mailbox hasn't. [Staging](https://agentry-alpha.vercel.app/) runs on sample data until its API is hosted. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Technology choices](docs/TECH-STACK.md) · [Execution plan](docs/EXECUTION-PLAN.md)
 
 ## Stack (all free tiers)
 
-TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19 + Vite · pnpm workspace · Render (API) · Cloudflare Pages (frontend) · Cloudflare Worker cron (keep-alive) · discord.js · Brevo SMTP + Gmail IMAP · Google Gemini (optional).
+TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19 + Vite · pnpm workspace · Render (API) · Cloudflare Pages (frontend) · Cloudflare Worker cron (keep-alive) · discord.js · Mailjet SMTP + Gmail IMAP · Google Gemini (optional).
 
 ## Folder structure
 
@@ -24,7 +24,7 @@ TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19
 │   │   ├── modules/            one router per API area (auth, users, campaigns, workflows,
 │   │   │                       streamers, enrollments, executions, inbox, webhooks, system)
 │   │   ├── engine/             runs every streamer's plan, handles replies, emails the team
-│   │   ├── channels/           email (Brevo SMTP), reply mailbox (IMAP), Discord bot
+│   │   ├── channels/           email (Mailjet SMTP), reply mailbox (IMAP), Discord bot
 │   │   └── ai/                 Gemini drafting and reply reading, keyword rules
 │   ├── test/                   node:test against a real Postgres test DB
 │   ├── Dockerfile

@@ -43,11 +43,11 @@ The product replaces the spreadsheet and the manual nudging with a system that *
 | Deliverability & safety | Never spam: respect channel rate limits, stop immediately on "no"                                      | Per-channel send pacing; global "not interested → stop" rule                                                     |
 | Usability               | Non-technical team; must look good or they'll go back to the spreadsheet                               | Plain-language UI, no JSON/IDs, sensible defaults, every automated action visible & reversible                   |
 | Security                | Secrets never reach the browser; webhooks authenticated; inputs validated                              | Server-side keys, httpOnly cookies, per-campaign unguessable webhook tokens, schema validation at every boundary |
-| Cost                    | Demo runs entirely on free tiers (AI optional, pay-per-use)                                            | Neon free, Brevo free (300/day), Gmail IMAP, Cloudflare Pages + Worker cron free, Render free                    |
+| Cost                    | Demo runs entirely on free tiers (AI optional, pay-per-use)                                            | Neon free, Mailjet free (200/day), Gmail IMAP, Cloudflare Pages + Worker cron free, Render free                  |
 
 ### 2.3 Constraints
 
-Node.js 24 + Express, React 19, a SQL database, pnpm, TypeScript throughout. Frontend on Cloudflare. Demo must use free services only. Backend on a self-hosted server (Render, chosen by the client). Email provider: Brevo (free tier). Booking tool: Cal.com. Discord server to be created; Gemini API key optional.
+Node.js 24 + Express, React 19, a SQL database, pnpm, TypeScript throughout. Frontend on Cloudflare. Demo must use free services only. Backend on a self-hosted server (Render, chosen by the client). Email provider: Mailjet (free tier; Brevo at first). Booking tool: Cal.com. Discord server to be created; Gemini API key optional.
 
 ## 3. High-level design
 
@@ -66,11 +66,11 @@ Node.js 24 + Express, React 19, a SQL database, pnpm, TypeScript throughout. Fro
 │  Engine ─────── 15 s tick: claim due enrollments (FOR UPDATE SKIP LOCKED),    │
 │                 execute current step, schedule the next                       │
 │  Channel layer  Discord adapter (gateway bot: send DM, receive DM)            │
-│                 Email adapter  (SMTP send via Brevo; IMAP poll of reply box)  │
+│                 Email adapter  (SMTP send via Mailjet; IMAP poll of reply box)│
 └──────────┬───────────────────────────────┬───────────────────────────────────┘
            │                               │
     ┌──────▼──────┐        ┌───────────────▼──────────────────────────────────┐
-    │ Neon Postgres│        │ Discord API · Brevo SMTP · Gmail IMAP ·           │
+    │ Neon Postgres│        │ Discord API · Mailjet SMTP · Gmail IMAP ·         │
     │ state + queue│        │ Gemini API · Cal.com (inbound webhook)            │
     └─────────────┘        └──────────────────────────────────────────────────┘
 ```
@@ -244,8 +244,8 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 ### 7.2 Channel constraints (important for expectations)
 
 - **Discord:** a bot can only DM users who **share a server with it** and allow DMs. The agency's community server is the path; streamers outside it are skipped on Discord and flagged. Automating a personal account ("self-bot") would breach Discord ToS and risk the agency's account — explicitly not done. Pacing ~1 DM / 1.5 s.
-- **Email:** Brevo free = 300 sends/day and **no inbound**. So outbound sets `Reply-To` to a mailbox the server reads over IMAP (e.g. Gmail + app password). Follow-ups are threaded with `In-Reply-To`/`References`. Sender address must be verified in Brevo; a custom domain with SPF/DKIM is recommended before real volume.
-- **300/day cap** ≈ 1 campaign's first email wave per day; the engine queues the rest naturally. Upgrade path noted in §8.
+- **Email:** Mailjet free = 200 sends/day (6,000 a month) and **no inbound**. So outbound sets `Reply-To` to a mailbox the server reads over IMAP (e.g. Gmail + app password). Follow-ups are threaded with `In-Reply-To`/`References`. Sender address must be verified in Mailjet; a custom domain with SPF/DKIM is recommended before real volume.
+- **200/day cap** ≈ 1 campaign's first email wave per day; the engine queues the rest naturally. Upgrade path noted in §8.
 
 ### 7.3 AI usage
 
@@ -282,7 +282,7 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 | Plan storage   | JSON on campaign                                                    | Normalised step tables                | Builder and AI read/write one document; validation in code                                                                                    |
 | Plan shape     | Ordered list, forward-only jumps                                    | Free graph with loops                 | Non-technical users; guarantees termination; enables per-step idempotency                                                                     |
 | Goal detection | Generic webhook + AI + manual                                       | Per-vendor integrations               | Goal kind varies; any tool can post a webhook                                                                                                 |
-| Email          | Brevo SMTP + IMAP reply box                                         | Postmark/Resend with inbound webhooks | Free tier; replies also visible in a real mailbox. Revisit for deliverability/volume                                                          |
+| Email          | Mailjet SMTP + IMAP reply box                                       | Postmark/Resend with inbound webhooks | Free tier; replies also visible in a real mailbox. Revisit for deliverability/volume                                                          |
 | Discord        | Official bot                                                        | User-account automation               | ToS-compliant; requires shared server                                                                                                         |
 | Frontend ↔ API | Same-origin via Pages Function                                      | Direct cross-origin with CORS         | First-party cookies (Safari ITP), no CORS, one URL for webhooks                                                                               |
 | Auth           | Email/password + DB sessions                                        | OAuth / SSO                           | No external dependency; add Google SSO later                                                                                                  |
@@ -302,7 +302,7 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 | Risk                                         | Impact                                               | Mitigation                                                                                      |
 | -------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Streamers not in the agency's Discord server | Discord steps skipped                                | Plan falls through to email; onboarding asks streamers to join; status shown per streamer       |
-| Brevo 300/day limit                          | Large campaigns take several days to send first wave | Engine queues; show "sending paused until tomorrow" state; upgrade plan                         |
+| Mailjet 200/day limit                        | Large campaigns take several days to send first wave | Engine queues; show "sending paused until tomorrow" state; upgrade plan                         |
 | Emails land in spam                          | Low reply rate                                       | Verified domain, SPF/DKIM/DMARC, plain-text, low volume ramp                                    |
 | AI misclassifies a reply                     | Wrong branch / wrongly stopped                       | Conservative prompt; questions & low confidence go to a human; every action reversible (Resume) |
 | Render free tier sleeping / monthly hour cap | Chasing pauses                                       | Keep-alive Worker cron; check Render free hours; paid instance for production                   |

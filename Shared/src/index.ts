@@ -309,6 +309,11 @@ export interface CreateUserInput {
   password: string;
   role: Role;
 }
+/** PUT /auth/password */
+export interface ChangePasswordInput {
+  current: string;
+  password: string;
+}
 export interface UpdateUserInput {
   role: Role;
 }

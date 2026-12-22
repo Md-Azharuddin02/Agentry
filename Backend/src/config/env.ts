@@ -49,7 +49,7 @@ const Env = z
     EMAIL_FROM_NAME: z.string().default('Agentry'),
     EMAIL_FROM_ADDRESS: optional,
     EMAIL_REPLY_TO: optional,
-    EMAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(280),
+    EMAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(180),
 
     IMAP_HOST: optional,
     IMAP_PORT: z.coerce.number().int().default(993),

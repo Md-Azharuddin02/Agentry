@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { many, one, pool, transaction } from '../../db/pool.js';
 import { idParam, invalid, missing, parseBody } from '../../http/errors.js';
 import { requireAdmin, userOf } from '../../http/requireUser.js';
-import { hashPassword } from '../auth/password.js';
+import { hashPassword, NewPassword } from '../auth/password.js';
+import { setPassword } from '../auth/sessions.js';
 
 const role = z.enum(['admin', 'member'], { error: 'Choose a role.' });
 const NewUser = z.object({
@@ -15,10 +16,7 @@ const NewUser = z.object({
     .toLowerCase()
     .max(200)
     .pipe(z.email('Enter a valid email address.')),
-  password: z
-    .string({ error: 'Use a password with at least 8 characters.' })
-    .min(8, 'Use a password with at least 8 characters.')
-    .max(200, 'Use a password of up to 200 characters.'),
+  password: NewPassword,
   role,
 });
 const orgName = 'Enter a name of up to 80 characters.';
@@ -61,6 +59,13 @@ export const usersRoutes = Router()
     );
     if (!user) throw missing('Team member');
     res.json(user);
+  })
+  .put('/users/:id/password', requireAdmin, async (req, res) => {
+    const id = teammateId(req, res);
+    const { password } = parseBody(z.object({ password: NewPassword }), req.body);
+    if (!(await one('SELECT 1 FROM users WHERE id = $1 AND removed_at IS NULL', [id]))) throw missing('Team member');
+    await setPassword(id, await hashPassword(password));
+    res.json({ ok: true } satisfies Ok);
   })
   .delete('/users/:id', requireAdmin, async (req, res) => {
     const id = teammateId(req, res);

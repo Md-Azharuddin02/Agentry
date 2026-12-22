@@ -15,12 +15,12 @@ Nothing here blocks local development, but each item blocks its integration phas
 | 0.3 | Render account linked to GitHub (free plan)                                                          | Client                    | Phase 7 |
 | 0.4 | Cloudflare account; engineer gets Pages access or runs `wrangler login`                              | Client                    | Phase 7 |
 | 0.5 | Discord: agency server exists; application + bot created; Server Members intent; bot added to server | Client (guided by README) | Phase 4 |
-| 0.6 | Brevo account; sender address verified (ideally a domain with SPF/DKIM)                              | Client                    | Phase 4 |
+| 0.6 | Mailjet account; sender address verified (ideally a domain with SPF/DKIM)                            | Client                    | Phase 4 |
 | 0.7 | Reply mailbox (e.g. Gmail) with 2-step verification + app password                                   | Client                    | Phase 4 |
 | 0.8 | Google AI Studio (Gemini) API key                                                                    | Client                    | Phase 5 |
 | 0.9 | Cal.com account with the intro-call event                                                            | Client                    | Phase 6 |
 
-> **Dec 2026:** the code for Phases 1–4 is built and passes its tests on real Postgres. Still to do in Phase 4: a first live test with a real Brevo account, reply mailbox and Discord bot. Phase 5 (Gemini) is built and tested with simulated answers; its quality checks below need a real key.
+> **Dec 2026:** the code for Phases 1–4 is built and passes its tests on real Postgres. Sending by Mailjet and Discord has been tested live; the reply mailbox still needs a first test. Phase 5 (Gemini): drafting works with a real key; reading replies is off and unproven.
 
 ## Phase 1 — Foundation (2 d)
 
@@ -57,7 +57,7 @@ Nothing here blocks local development, but each item blocks its integration phas
 
 | Task                                                                         | Done when                                                |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Email out: nodemailer → Brevo, Message-ID, Reply-To, threading headers       | Real email received in a test inbox, follow-ups threaded |
+| Email out: nodemailer → Mailjet, Message-ID, Reply-To, threading headers     | Real email received in a test inbox, follow-ups threaded |
 | Email in: IMAP poll, parse, strip quoted text, mark seen after store         | Reply in Gmail appears as classified inbound within 60 s |
 | Discord: bot login, DM send, handle→id resolution via server, DM receive     | Real DM to a test account; reply appears in app          |
 | Per-channel pacing; permanent-error mapping (Discord 50007, missing address) | DMs-closed user is skipped with a clear note             |
@@ -116,12 +116,12 @@ Screens run on a development-only sample API until the real endpoints exist. Col
 
 ## Phase 8 — Hardening & pilot (2 d + 1 pilot week)
 
-| Task                                                                     | Done when                                            |
-| ------------------------------------------------------------------------ | ---------------------------------------------------- |
-| End-to-end run with 5 internal "streamers" across both channels          | Every path in the sample plan observed in production |
-| Security review: auth, webhook tokens, input validation, secret handling | No high findings open                                |
-| Ops runbook: rotating keys, Brevo daily cap, what "Problem" status means | Written in README                                    |
-| Pilot: one real campaign (~50 streamers) alongside the spreadsheet       | Team agrees numbers match; spreadsheet retired       |
+| Task                                                                       | Done when                                            |
+| -------------------------------------------------------------------------- | ---------------------------------------------------- |
+| End-to-end run with 5 internal "streamers" across both channels            | Every path in the sample plan observed in production |
+| Security review: auth, webhook tokens, input validation, secret handling   | No high findings open                                |
+| Ops runbook: rotating keys, Mailjet daily cap, what "Problem" status means | Written in README                                    |
+| Pilot: one real campaign (~50 streamers) alongside the spreadsheet         | Team agrees numbers match; spreadsheet retired       |
 
 ## Milestones
 
@@ -138,9 +138,9 @@ Screens run on a development-only sample API until the real endpoints exist. Col
 ```
 P1 ──► P2 ──► P3 ──► P4 ──► P5 ──► P7 ──► P8
          └──────► P6 (UI, against the API contract) ──┘
-P0 (client accounts) must land before P4 (Discord/Brevo/IMAP), P5 (AI key) and P7 (hosting).
+P0 (client accounts) must land before P4 (Discord/Mailjet/IMAP), P5 (AI key) and P7 (hosting).
 ```
-The most likely schedule risk is **Phase 0** (Discord bot setup, Brevo sender verification), not code. Start it on day 1.
+The most likely schedule risk is **Phase 0** (Discord bot setup, Mailjet sender verification), not code. Start it on day 1.
 
 ## Test strategy
 
@@ -163,7 +163,7 @@ The most likely schedule risk is **Phase 0** (Discord bot setup, Brevo sender ve
 ## Open questions for the client
 
 1. Sending domain: will outreach email come from a custom domain (recommended for deliverability) or a free mailbox?
-2. Is 300 emails/day (Brevo free) enough, or should we plan the paid tier from the start?
+2. Is 200 emails/day (Mailjet free) enough, or should we plan the paid tier from the start?
 3. Should a reply the AI reads as "already done" mark the streamer done automatically (current design) or wait for team confirmation?
 4. Any send-time windows (e.g. no messages overnight in the streamer's timezone)?
 5. Who on the team owns the server settings (keys, Discord bot) after hand-over?

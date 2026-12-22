@@ -2,6 +2,7 @@ import type {
   Activity,
   Campaign,
   CampaignRow,
+  ChangePasswordInput,
   Channel,
   CommentInput,
   CreateCampaignInput,
@@ -87,6 +88,10 @@ export function createMockApi() {
     const other = find(db.users, id, 'Team member');
     if (other.id === currentUser().id) throw invalid("You can't change your own access. Ask another admin.");
     return other;
+  };
+  const checkNewPassword = (password: unknown) => {
+    if (typeof password !== 'string' || password.length < 8)
+      throw invalid('Use a password with at least 8 characters.');
   };
   const addEvent = (e: EnrollmentRecord, message: string) => {
     db.events.push({ id: nextId(db.events), enrollment_id: e.id, text: message, created_at: now() });
@@ -343,6 +348,17 @@ export function createMockApi() {
       return ok;
     },
     'GET /auth/me': (): CurrentUser => ({ ...currentUser(), organization: db.organization.name }),
+    // Any password signs in to the sample data, so there is nothing to store.
+    'PUT /auth/password': (_id, body: ChangePasswordInput) => {
+      if (!body.current) throw invalid('Your current password is wrong.');
+      checkNewPassword(body.password);
+      return ok;
+    },
+    'PUT /users/:id/password': (id, body: { password?: string }) => {
+      teammate(id);
+      checkNewPassword(body.password);
+      return ok;
+    },
     'GET /users': () => db.users,
     'POST /users': (_id, body: CreateUserInput) => {
       requireAdmin();
@@ -350,8 +366,7 @@ export function createMockApi() {
       const email = text(body.email).toLowerCase();
       if (!name) throw invalid('Enter a name.');
       if (!/^\S+@\S+\.\S+$/.test(email)) throw invalid('Enter a valid email address.');
-      if (typeof body.password !== 'string' || body.password.length < 8)
-        throw invalid('Use a password with at least 8 characters.');
+      checkNewPassword(body.password);
       if (body.role !== 'admin' && body.role !== 'member') throw invalid('Choose a role.');
       if (db.users.some((u) => u.email === email)) throw invalid('That email already has an account');
       const added: User = { id: nextId(db.users), name, email, role: body.role };

@@ -11,7 +11,7 @@ envVarGroups:
       - key: DATABASE_SSL
         value: "true"
       - key: SMTP_HOST
-        value: smtp-relay.brevo.com
+        value: in-v3.mailjet.com
       - key: SMTP_PORT
         value: "587"
       - key: IMAP_HOST
