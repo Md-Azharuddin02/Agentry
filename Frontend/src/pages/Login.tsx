@@ -41,6 +41,9 @@ export default function Login() {
           <span className="brand">Agentry</span>
           <h1>Sign in</h1>
         </div>
+        {__SAMPLE_DATA__ && (
+          <p className="note">Sign in as priya@northwind.example with any made-up password. Don't enter a real one.</p>
+        )}
         {error && (
           <p role="alert" className="inline-error">
             <CircleAlert size={16} aria-hidden />

@@ -31,7 +31,7 @@ The product replaces the spreadsheet and the manual nudging with a system that *
 
 **Out of scope (v1):** SMS (explicitly deferred; the channel layer leaves room for it), multi-tenant SaaS/billing, reporting exports.
 
-**Added by the UI specification (Dec 2026), not yet in the backend or schema:** free-form workflow canvas with draft and published versions, and condition, status-update and booking-check steps; campaign owner; internal team comments; execution logs with retry; notifications; organization settings; team permissions. Those already built in the UI have a proposed contract in [API.md](API.md); each still needs its schema and engine design. Until then the UI runs them on development-only sample data.
+**Added by the UI specification (Dec 2026), not yet in the backend or schema:** free-form workflow canvas with draft and published versions, and condition, status-update and booking-check steps; campaign owner; internal team comments; execution logs with retry; notifications; organization settings; team permissions. Those already built in the UI have a proposed contract in [API.md](API.md); each still needs its schema and engine design. Until then the UI runs them on sample data, in development and on staging only.
 
 ### 2.2 Non-functional
 

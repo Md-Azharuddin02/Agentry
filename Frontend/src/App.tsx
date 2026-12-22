@@ -24,6 +24,11 @@ const Components = import.meta.env.DEV ? lazy(() => import('./dev/Components')) 
 export default function App() {
   return (
     <ToastProvider>
+      {__SAMPLE_DATA__ && (
+        <aside className="sample-banner" aria-label="About this site">
+          Sample data: nothing is sent or saved
+        </aside>
+      )}
       <Routes>
         <Route path="/login" element={<Login />} />
         {/* Its own full-window layout: the canvas needs the room. */}

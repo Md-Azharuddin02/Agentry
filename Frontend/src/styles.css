@@ -67,15 +67,29 @@ code {
 }
 
 /* ---------- shell ---------- */
+.sample-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: var(--banner);
+  border-bottom: 1px solid var(--border);
+  background: var(--selected);
+  font: var(--type-label);
+}
+:root:has(.sample-banner) {
+  --banner: 32px;
+}
 .shell {
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--banner));
 }
 .shell > .sidebar {
   position: sticky;
-  top: 0;
-  height: 100dvh;
+  top: var(--banner);
+  height: calc(100dvh - var(--banner));
   overflow-y: auto;
   display: flex;
   flex-direction: column;

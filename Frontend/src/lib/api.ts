@@ -11,9 +11,13 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** The real API, or sample data in staging builds. Other builds drop the sample data entirely. */
+const send = async (url: string, init: RequestInit & { body?: string }): Promise<Response> =>
+  __SAMPLE_DATA__ ? (await import('../../mock/browser')).sampleFetch(url, init) : fetch(url, init);
+
 /** Typed fetch for the same-origin API. Throws ApiRequestError with the server's user-facing message. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await send(`/api${path}`, {
     method: init.method ?? 'GET',
     credentials: 'same-origin',
     headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },

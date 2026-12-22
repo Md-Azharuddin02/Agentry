@@ -1,7 +1,7 @@
 .editor {
   display: grid;
   grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
-  height: 100dvh;
+  height: calc(100dvh - var(--banner));
 }
 .editor-head {
   display: flex;
@@ -248,7 +248,8 @@ button.library-item:disabled {
 .step-summary {
   display: -webkit-box;
   overflow: hidden;
-  padding: 2px var(--s3) 10px 36px;
+  margin-bottom: 10px; /* not padding: a cut-off third line would show in it */
+  padding: 2px var(--s3) 0 36px;
   font: var(--type-label);
   color: var(--text-2);
   overflow-wrap: anywhere;

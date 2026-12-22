@@ -2,7 +2,7 @@
 
 Outreach "chaser" for a streamer talent agency: set a goal for a group of streamers, define or describe how to chase them over Discord and email, and Agentry keeps going with each one until it's done.
 
-> **Status: UI in progress, backend scaffold.** Every screen is built and runs on sample data in development. API endpoints answer `501 Not built yet`, and `/api/*` fails closed with `401` until sessions are implemented. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
+> **Status: UI in progress, backend scaffold.** Every screen is built and runs on sample data in development and on [staging](https://agentry-alpha.vercel.app/). API endpoints answer `501 Not built yet`, and `/api/*` fails closed with `401` until sessions are implemented. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Technology choices](docs/TECH-STACK.md) · [Execution plan](docs/EXECUTION-PLAN.md)
 
@@ -38,7 +38,7 @@ TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19
 │   │   ├── lib/                api client, data hooks, session, labels, import parser
 │   │   ├── tokens.css          design tokens (colours, type, sizes)
 │   │   └── styles.css          base styles + app shell
-│   ├── mock/                   sample API for `pnpm dev`, never built or deployed
+│   ├── mock/                   sample API for `pnpm dev` and staging, never production
 │   ├── functions/              Cloudflare Pages Function: proxies /api and /hooks to the API
 │   ├── public/_headers         security + cache headers on Cloudflare
 │   ├── wrangler.toml           Cloudflare Pages project

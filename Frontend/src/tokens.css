@@ -43,6 +43,7 @@
   --control-sm: 30px;
   --row: 44px;
   --sidebar: 232px;
+  --banner: 0px; /* height of the sample data notice, when shown */
   /* Only for layers that float above the page (menus, dialogs, toasts). */
   --shadow: 0 4px 16px rgb(32 36 43 / 0.12);
 }

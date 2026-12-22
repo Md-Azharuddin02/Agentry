@@ -80,7 +80,7 @@ Screens run on a development-only sample API until the real endpoints exist. Col
 
 **6.2 Main screens (built on sample data)**
 
-- Development-only sample API (`Frontend/mock`, served by Vite at `/api`); login; connection warning
+- Sample API (`Frontend/mock`): served by Vite at `/api` in development, and run in the browser on staging; login; connection warning
 - Dashboard: compact metrics (active campaigns, contacted, pending, conversions), recent activity, failed executions needing attention
 - Campaigns: table with status, streamers, channels, progress, last activity, owner; search, filters, sorting, bulk actions; create campaign; import by paste or CSV with preview and per-row results
 - Campaign page: per-streamer status with bulk actions, read-only plan, details and webhook address
