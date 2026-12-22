@@ -18,8 +18,9 @@ hotfix/y ─────────────PR──▶ main ──(same)─
 
 https://agentry-alpha.vercel.app/ is built by Vercel's own GitHub integration (project `agentry`, root directory `Frontend`, config in `Frontend/vercel.json`), separately from the workflows below. Pull requests get a preview the same way.
 
-- Until the staging API is hosted, Vercel builds of any branch except `main` run on **sample data inside the visitor's browser**: no API calls, nothing sent or saved, reset on refresh. The rule is `Frontend/mock/inBuild.ts`; a banner marks these builds.
-- To use the real API on staging, remove that rule and add rewrites for `/api` and `/hooks` to the staging API in `Frontend/vercel.json`.
+- Pull request previews run on **sample data inside the visitor's browser**: no API calls, nothing sent or saved, reset on refresh. The rule is `Frontend/mock/inBuild.ts`; a banner marks these builds.
+- The staging site uses the real staging API, https://agentry-api-4wgb.onrender.com, through the `/api` and `/hooks` rewrites in `Frontend/vercel.json`. They apply to that one address only, so previews and production can't reach staging data.
+- Deploy the API on Render before merging frontend changes that need it.
 - The Render and Cloudflare deploy in `deploy.yml` stays failed until its environment variables are set (One-time setup below). That doesn't affect the Vercel site.
 
 ## Workflows

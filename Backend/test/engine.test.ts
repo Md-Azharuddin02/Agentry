@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Sequence, Step } from '@agentry/shared';
+import type { TeamMail } from '../src/channels/template.js';
 import { PermanentSendError, SendError } from '../src/channels/types.js';
 import { many, one, pool } from '../src/db/pool.js';
 import { handleInbound } from '../src/engine/inbound.js';
@@ -323,14 +324,14 @@ test('teammates get one email per round, only for what they chose', async () => 
   await drain();
   await reply('How much?');
   await pool.query("UPDATE organization SET notified_at = now() - interval '6 minutes', summary_date = now()::date");
-  const sent: string[][] = [];
-  const send = async (...mail: string[]) => {
-    sent.push(mail);
+  const sent: [string, TeamMail][] = [];
+  const send = async (to: string, mail: TeamMail) => {
+    sent.push([to, mail]);
   };
   await notifyTeam(send);
   await notifyTeam(send);
   assert.deepEqual(
-    sent.map(([to, subject]) => [to, subject]),
-    [['admin@a.test', 'Ana Plays needs a reply']],
+    sent.map(([to, { subject, items }]) => [to, subject, items]),
+    [['admin@a.test', 'Ana Plays needs a reply', [{ title: 'Ana Plays', detail: 'How much?' }]]],
   );
 });

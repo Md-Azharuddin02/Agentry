@@ -2,7 +2,7 @@
 
 Outreach "chaser" for a streamer talent agency: set a goal for a group of streamers, define or describe how to chase them over Discord and email, and Agentry keeps going with each one until it's done.
 
-> **Status: working locally with real accounts, not hosted yet.** Email through Mailjet, Discord messages and Gemini drafts have been tested live; the reply mailbox hasn't. [Staging](https://agentry-alpha.vercel.app/) runs on sample data until its API is hosted. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
+> **Status: working locally with real accounts; staging is being connected.** Email through Mailjet, Discord messages and Gemini drafts have been tested live; the reply mailbox hasn't. [Staging](https://agentry-alpha.vercel.app/) uses the staging API on Render; pull request previews run on sample data. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Technology choices](docs/TECH-STACK.md) · [Execution plan](docs/EXECUTION-PLAN.md)
 

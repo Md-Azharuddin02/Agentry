@@ -53,6 +53,8 @@ services:
         sync: false
       - key: EMAIL_FROM_ADDRESS
         sync: false
+      - key: EMAIL_POSTAL_ADDRESS
+        sync: false
       - key: EMAIL_REPLY_TO
         sync: false
       - key: IMAP_USER
@@ -98,6 +100,8 @@ services:
       - key: EMAIL_FROM_NAME
         sync: false
       - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_POSTAL_ADDRESS
         sync: false
       - key: EMAIL_REPLY_TO
         sync: false
