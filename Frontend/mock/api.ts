@@ -32,7 +32,7 @@ import type {
   WorkflowDetail,
   WorkflowRow,
 } from '@agentry/shared';
-import { findProblems, firstStep, inOrder, MAX_STEPS, openInEditor, sameBehaviour } from '../src/lib/workflow.ts';
+import { findProblems, firstStep, inOrder, MAX_STEPS, openInEditor, sameBehaviour } from '@agentry/shared/workflow';
 import { type CampaignRecord, createDb, type EnrollmentRecord, type StreamerRecord } from './seed.ts';
 
 /**

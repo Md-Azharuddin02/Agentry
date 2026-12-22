@@ -1,6 +1,6 @@
 import type { CampaignStatus, Channel, EnrollmentStatus, ExecutionRow, Intent, Sequence, Step } from '@agentry/shared';
+import { checks } from '@agentry/shared/workflow';
 import type { Tone } from '../components/ui/Badge';
-import { checks } from './workflow';
 
 type Label = { label: string; tone: Tone };
 

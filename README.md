@@ -2,7 +2,7 @@
 
 Outreach "chaser" for a streamer talent agency: set a goal for a group of streamers, define or describe how to chase them over Discord and email, and Agentry keeps going with each one until it's done.
 
-> **Status: UI in progress, backend scaffold.** Every screen is built and runs on sample data in development and on [staging](https://agentry-alpha.vercel.app/). API endpoints answer `501 Not built yet`, and `/api/*` fails closed with `401` until sessions are implemented. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
+> **Status: backend built, not yet connected to real accounts.** The API, database and workflow engine run and are tested locally; Brevo, the reply mailbox and Discord still need a first test with real accounts. [Staging](https://agentry-alpha.vercel.app/) runs on sample data until its API is hosted. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Technology choices](docs/TECH-STACK.md) · [Execution plan](docs/EXECUTION-PLAN.md)
 
@@ -16,16 +16,16 @@ TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19
 .
 ├── Backend/                    Express API + chasing engine (Node 24, TypeScript)
 │   ├── src/
-│   │   ├── index.ts            boot: migrate → listen → start engine; graceful shutdown
+│   │   ├── index.ts            boot: migrate → first admin → channels → listen → engine; graceful shutdown
 │   │   ├── app.ts              Express app: middleware, routers, error handling
 │   │   ├── config/env.ts       env vars validated with zod (fails fast at boot)
 │   │   ├── db/                 pg pool, migration runner, migrations/NNN_*.sql
 │   │   ├── http/               AppError + error middleware, requireUser
-│   │   ├── modules/            one router per API area (auth, users, campaigns,
-│   │   │                       enrollments, inbox, webhooks, system)
-│   │   ├── engine/             tick loop that runs every streamer's plan
-│   │   ├── channels/           ChannelAdapter interface (Discord, email; SMS later)
-│   │   └── ai/                 AiService interface (Claude)
+│   │   ├── modules/            one router per API area (auth, users, campaigns, workflows,
+│   │   │                       streamers, enrollments, executions, inbox, webhooks, system)
+│   │   ├── engine/             runs every streamer's plan, handles replies, emails the team
+│   │   ├── channels/           email (Brevo SMTP), reply mailbox (IMAP), Discord bot
+│   │   └── ai/                 keyword rules that read replies
 │   ├── test/                   node:test against a real Postgres test DB
 │   ├── Dockerfile
 │   └── .env.example
@@ -44,7 +44,7 @@ TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19
 │   ├── wrangler.toml           Cloudflare Pages project
 │   ├── Dockerfile, nginx.conf.template   self-hosted alternative (used by docker compose)
 │   └── .env.example, .dev.vars.example
-├── Shared/                     API contract types used by both sides (types only, no build step)
+├── Shared/                     API contract types, and the workflow rules both sides run
 ├── Infra/keepalive/            Cloudflare Worker cron: pings /health every 10 min so Render free doesn't sleep
 ├── docs/                       architecture, API contract, tech choices, execution plan, CI/CD
 ├── scripts/                    wait-for-version.sh (deploy verification)
@@ -82,7 +82,7 @@ cp Backend/.env.example Backend/.env && cp Backend/.env.test.example Backend/.en
 ```bash
 pnpm dev
 ```
-App on http://localhost:5173. `/api` is answered with built-in sample data that resets when the dev server restarts, and nothing is sent; sign in as `priya@northwind.example` with any password. To use the real API on :4000 instead, set `MOCK_API=off` in `Frontend/.env`.
+App on http://localhost:5173. `/api` is answered with built-in sample data that resets when the dev server restarts, and nothing is sent; sign in as `priya@northwind.example` with any password. To use the real API on :4000 instead, set `MOCK_API=off` in `Frontend/.env`, choose your own `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `Backend/.env`, and restart. Nobody is messaged unless they are in `TEST_RECIPIENTS`.
 
 **Checks:**
 

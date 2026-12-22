@@ -1,4 +1,5 @@
 import type { Sequence, Step } from '@agentry/shared';
+import { canConnect, connect, outputs, type Problem, removeStep, updateStep } from '@agentry/shared/workflow';
 import {
   Background,
   Controls,
@@ -12,7 +13,6 @@ import {
 } from '@xyflow/react';
 import { type DragEvent, useMemo, useState } from 'react';
 import { stepName } from '../../lib/labels';
-import { canConnect, connect, outputs, type Problem, removeStep, updateStep } from '../../lib/workflow';
 import StepNode, { type StepNodeType } from './StepNode';
 
 export const DRAG_TYPE = 'application/x-agentry-step';

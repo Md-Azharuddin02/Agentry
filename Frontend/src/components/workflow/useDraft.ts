@@ -1,8 +1,8 @@
 import type { Sequence, WorkflowDetail } from '@agentry/shared';
+import { openInEditor } from '@agentry/shared/workflow';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/useApi';
-import { openInEditor } from '../../lib/workflow';
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'error';
 

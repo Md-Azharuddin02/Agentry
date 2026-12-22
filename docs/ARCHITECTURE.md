@@ -31,7 +31,7 @@ The product replaces the spreadsheet and the manual nudging with a system that *
 
 **Out of scope (v1):** SMS (explicitly deferred; the channel layer leaves room for it), multi-tenant SaaS/billing, reporting exports.
 
-**Added by the UI specification (Dec 2026), not yet in the backend or schema:** free-form workflow canvas with draft and published versions, and condition, status-update and booking-check steps; campaign owner; internal team comments; execution logs with retry; notifications; organization settings; team permissions. Those already built in the UI have a proposed contract in [API.md](API.md); each still needs its schema and engine design. Until then the UI runs them on sample data, in development and on staging only.
+**Added by the UI specification (Dec 2026):** free-form workflow canvas with draft and published versions, and condition, status-update and booking-check steps; campaign owner; internal team comments; execution logs with retry; notifications; organization settings; team permissions. Those already built in the UI have a proposed contract in [API.md](API.md); each still needs its schema and engine design. Until then the UI runs them on sample data, in development and on staging only.
 
 ### 2.2 Non-functional
 
@@ -138,6 +138,8 @@ messages(id PK, enrollment_id FK NULL, streamer_id FK,
 events(id PK, enrollment_id FK, text, created_at)
 ```
 
+`002_app.sql` adds roles, notification choices and `removed_at` to users; `owner_id`, `draft`, `published_at` and `edited_at` to campaigns; `goal_at`, `error` and `error_detail` to enrollments; unsubscribing to streamers; and the `organization` (one row) and `comments` tables. The migrations are the source of truth.
+
 ### 4.2 Enrollment state machine
 
 ```
@@ -168,7 +170,7 @@ A plan (called a **workflow** in the UI) is a set of steps stored as JSON on the
 | `update_status` | `status`: `needs_human`, `completed`, `stopped`; `next` for `needs_human`                                                       | Set the status. `needs_human` pauses until resumed; the others finish |
 | `stop`          | —                                                                                                                               | End the plan                                                          |
 
-Rules (checked on publish; drafts may be unfinished). `Frontend/src/lib/workflow.ts` implements them; the backend must enforce the same ones:
+Rules (checked on publish; drafts may be unfinished). `Shared/src/workflow.ts` implements them for the editor and the server:
 
 - **No loops.** Every plan is therefore finite (no infinite nudging), and "one automated send per step" is a valid DB constraint.
 - Every way out of a step is connected, every step can be reached, and there is at least one message.
@@ -202,7 +204,8 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
    - **message** → render template → reserve the send row (`INSERT … ON CONFLICT DO NOTHING` on the unique index) → if already `sent`, just advance → else send via the channel → mark `sent` + store external id → advance.
    - **wait** (woken) → advance.
    - **branch** → read `last_intent` (null = no reply), clear it, advance along the route.
-   - **stop / end** → `ended`.
+   - **stop / end** → `ended`, or `completed` when the goal was reached on the way.
+   - Channel not connected, or the daily email limit reached → wait and try again; this uses up no retries.
 3. _Advance_ = set `step_id`; if the new step is a wait, `next_run_at = now + days`, else `now` (the loop drains immediately).
 
 ### 6.2 Inbound reply
@@ -235,7 +238,7 @@ Team types a description → `POST /campaigns/:id/draft` → Claude returns a pl
 - **No double sends:** unique `(enrollment_id, step_id)` for automated sends; retries reuse the reserved row. Residual window: a crash _between_ the provider accepting the message and the row being marked `sent` re-sends once on restart (at-least-once in that gap; documented, acceptable).
 - **No lost streamers:** claims expire after 5 min, so a crashed tick is picked up again. Plans are finite and every terminal state is visible on the scoreboard.
 - **Retries:** transient send failures back off 1 → 5 → 30 min. Permanent failures (no address, Discord DMs closed / not in server) skip the step with a visible note and the plan continues — e.g. falls through to the email step.
-- **Inbound durability:** IMAP messages are marked read only after they're stored.
+- **Inbound durability:** each email is stored once, by its Message-ID, and the mailbox position moves on only after that. After a restart the last 7 days are read again. Nothing in the mailbox is changed, and mail from people who aren't streamers is never downloaded. Discord messages sent while the server is down are missed.
 - Engine errors on one enrollment set it to `failed` with the reason; others continue.
 
 ### 7.2 Channel constraints (important for expectations)
@@ -246,6 +249,7 @@ Team types a description → `POST /campaigns/:id/draft` → Claude returns a pl
 
 ### 7.3 AI usage
 
+- Not built yet: keyword rules read replies, and drafting answers 503.
 - Model: Claude Opus 5.5 (`claude-opus-5-5`); low effort for classification, medium for drafting.
 - Structured outputs for both calls; drafts re-validated server-side.
 - Refusal / error / no key → classification falls back to conservative keyword rules that send anything unclear to a human. Drafting is unavailable without a key (the builder still works).
@@ -253,12 +257,14 @@ Team types a description → `POST /campaigns/:id/draft` → Claude returns a pl
 
 ### 7.4 Security
 
-- Passwords: scrypt with per-user salt. Sessions: random 256-bit token, httpOnly, `SameSite=Lax`, `Secure` in production, 30-day expiry, server-side revocable.
+- Passwords: scrypt with per-user salt. Sessions: random 256-bit token (only its hash is stored), httpOnly, `SameSite=Lax`, `Secure` in production, 30-day expiry, server-side revocable.
 - All API routes except login and webhooks require a session.
 - Webhooks authenticated by a per-campaign 144-bit random token in the URL.
 - Every request body validated with zod; SQL fully parameterised.
 - Secrets only in Render environment variables; never shipped to the browser.
 - First admin seeded from env on first boot only.
+- Sign-in is limited to 10 tries per email and address in 15 minutes.
+- Outside production, and on staging, only people in `TEST_RECIPIENTS` can be messaged.
 
 ### 7.5 Observability
 

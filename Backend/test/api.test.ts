@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { pool } from '../src/db/pool.js';
+import { base, type Client, PASSWORD, plan, signIn, start, stop } from './helpers.js';
+
+let admin: Client;
+let member: Client;
+before(async () => {
+  await start();
+  admin = await signIn();
+  member = await signIn('member@a.test');
+});
+after(stop);
+
+test('signing in, who am I, and signing out', async () => {
+  const me = await admin('GET', '/auth/me');
+  assert.deepEqual(me.body, {
+    id: 1,
+    email: 'admin@a.test',
+    name: 'Priya',
+    role: 'admin',
+    organization: 'Your agency',
+  });
+  const session = await signIn(' ADMIN@a.test ');
+  assert.equal((await session('POST', '/auth/logout')).status, 200);
+  assert.equal((await session('GET', '/auth/me')).status, 401);
+  assert.equal(
+    (await pool.query('SELECT 1 FROM sessions WHERE length(token) <> 64')).rowCount,
+    0,
+    'only hashes stored',
+  );
+});
+
+test('wrong passwords are refused, then limited', async () => {
+  const attempt = () =>
+    fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'nobody@a.test', password: 'guess' }),
+    }).then((r) => r.status);
+  const statuses = await Promise.all(Array.from({ length: 12 }, attempt));
+  assert.equal(statuses.filter((s) => s === 401).length, 10);
+  assert.equal(statuses.filter((s) => s === 429).length, 2);
+});
+
+test('an expired session is signed out', async () => {
+  const session = await signIn('member@a.test');
+  await pool.query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id = 2");
+  assert.equal((await session('GET', '/campaigns')).status, 401);
+  member = await signIn('member@a.test');
+});
+
+test('members cannot manage the team or organization', async () => {
+  const added = { name: 'X', email: 'x@a.test', password: PASSWORD, role: 'admin' };
+  for (const [method, path, body] of [
+    ['POST', '/users', added],
+    ['PATCH', '/users/2', { role: 'admin' }],
+    ['DELETE', '/users/1', undefined],
+    ['PATCH', '/organization', { name: 'Mine' }],
+  ] as const)
+    assert.equal((await member(method, path, body)).status, 403, `${method} ${path}`);
+});
+
+test('team: add, change role, remove, and keep an admin', async () => {
+  const input = { name: 'Alex', email: 'Alex@A.test', password: PASSWORD, role: 'member' };
+  const { body: alex } = await admin('POST', '/users', input);
+  assert.deepEqual(alex, { id: alex.id, name: 'Alex', email: 'alex@a.test', role: 'member' });
+  assert.equal((await admin('POST', '/users', input)).body.error.message, 'That email already has an account');
+  assert.equal((await admin('PATCH', `/users/${alex.id}`, { role: 'admin' })).body.role, 'admin');
+  assert.equal((await admin('DELETE', '/users/1')).status, 400);
+
+  const asAlex = await signIn('alex@a.test');
+  const { body: campaign } = await asAlex('POST', '/campaigns', { name: 'By Alex' });
+  assert.equal((await admin('DELETE', `/users/${alex.id}`)).status, 200);
+  assert.equal((await asAlex('GET', '/auth/me')).status, 401);
+  assert.equal((await admin('GET', `/campaigns/${campaign.id}`)).body.owner, null);
+  assert.equal((await (await signIn('alex@a.test'))('GET', '/auth/me')).status, 401);
+  assert.equal((await admin('POST', '/users', input)).status, 200, 'the email can be used again');
+  await admin('DELETE', `/campaigns/${campaign.id}`);
+});
+
+test('organization and notification settings are saved and checked', async () => {
+  assert.equal((await admin('PATCH', '/organization', { timezone: 'Mars/Base' })).status, 400);
+  assert.deepEqual((await admin('PATCH', '/organization', { name: 'Northwind' })).body, {
+    name: 'Northwind',
+    timezone: 'UTC',
+  });
+  const next = { needs_reply: false, failures: true, connections: true, daily_summary: true };
+  assert.equal((await member('PUT', '/notifications', { ...next, failures: 'yes' })).status, 400);
+  await member('PUT', '/notifications', next);
+  assert.deepEqual((await member('GET', '/notifications')).body, next);
+  assert.equal((await admin('GET', '/notifications')).body.needs_reply, true);
+});
+
+test('campaign, workflow, import and profile, end to end', async () => {
+  assert.equal((await admin('POST', '/campaigns', { name: '  ' })).status, 400);
+  assert.equal((await admin('POST', '/campaigns', { name: 'A', goal_link: 'javascript:alert(1)' })).status, 400);
+  const { body: c } = await admin('POST', '/campaigns', { name: 'Starfall' });
+  assert.equal(c.status, 'draft');
+  assert.deepEqual(c.owner, { id: 1, name: 'Priya' });
+  const at = `/campaigns/${c.id}`;
+
+  assert.match((await admin('POST', `${at}/launch`)).body.error.message, /no published workflow/);
+  assert.equal((await admin('PUT', `${at}/workflow`, { steps: [{ id: 'a', type: 'nonsense' }] })).status, 400);
+  const unfinished = { steps: [{ id: 't', type: 'trigger' }] };
+  assert.equal((await admin('PUT', `${at}/workflow`, unfinished)).body.has_changes, true);
+  assert.match((await admin('POST', `${at}/workflow/publish`)).body.error.message, /Add at least one message/);
+  await admin('PUT', `${at}/workflow`, plan);
+  const published = (await admin('POST', `${at}/workflow/publish`)).body;
+  assert.equal(published.has_changes, false);
+  assert.deepEqual(published.channels.toSorted(), ['discord', 'email']);
+  assert.match((await admin('POST', `${at}/launch`)).body.error.message, /not set up yet/);
+
+  const rows = [
+    { name: 'Ana Plays', email: 'Ana@x.test', discord: '@anaplays' },
+    { name: 'Owl', discord: '123456789012345678' },
+    { name: '', email: 'a@x.test' },
+    { name: 'Nobody' },
+    { name: 'Bad', email: 'not-an-email' },
+    { name: 'Ana again', discord: 'ANAPLAYS', notes: 'Speedrunner' },
+  ];
+  const { body: result } = await admin('POST', `${at}/streamers`, { rows });
+  assert.equal(result.added, 2);
+  assert.equal(result.skipped.length, 4);
+  // Known people keep what they have; only gaps are filled.
+  const again = await admin('POST', `${at}/streamers`, {
+    rows: [{ name: 'Renamed', email: 'owl@x.test', discord: '123456789012345678' }],
+  });
+  assert.deepEqual(again.body, { added: 0, skipped: ['Owl is already in this campaign'] });
+
+  const { body: people } = await member('GET', '/streamers');
+  assert.deepEqual(
+    people.map((p: { name: string; email: string }) => [p.name, p.email]),
+    [
+      ['Ana Plays', 'ana@x.test'],
+      ['Owl', 'owl@x.test'],
+    ],
+  );
+  const ana = `/streamers/${people[0].id}`;
+  assert.equal((await admin('GET', ana)).body.notes, 'Speedrunner');
+  assert.equal((await admin('PATCH', ana, { email: 'owl@x.test' })).status, 409);
+  assert.equal((await admin('PATCH', ana, { email: '', discord: '' })).status, 400);
+  assert.equal((await member('POST', `${ana}/comments`, { body: 'Nice chat' })).body.author.name, 'Sam');
+  assert.equal((await admin('GET', ana)).body.comments.length, 1);
+
+  const { body: list } = await admin('GET', '/campaigns');
+  assert.equal(list[0].total, 2);
+  assert.equal(list[0].webhook_token, undefined, 'the list never shows webhook addresses');
+  assert.equal((await admin('GET', `${at}/enrollments`)).body.length, 2);
+  assert.equal((await admin('GET', '/workflows')).body.length, 1);
+  assert.equal((await admin('GET', '/dashboard')).body.activity.length, 2);
+  assert.equal((await admin('POST', `${at}/draft`, { description: 'x' })).status, 503);
+});
+
+test('a 2,000-row import is quick', async () => {
+  const { body: c } = await admin('POST', '/campaigns', { name: 'Big' });
+  const rows = Array.from({ length: 2000 }, (_, i) => ({ name: `S${i}`, email: `s${i}@x.test` }));
+  const began = Date.now();
+  assert.equal((await admin('POST', `/campaigns/${c.id}/streamers`, { rows })).body.added, 2000);
+  assert.ok(Date.now() - began < 2000);
+});
+
+test('ids that cannot exist are not found', async () => {
+  for (const id of ['0', 'abc', '99999999999', '424242'])
+    assert.equal((await admin('GET', `/campaigns/${id}`)).status, 404, id);
+});

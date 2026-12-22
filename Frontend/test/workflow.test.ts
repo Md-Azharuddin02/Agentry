@@ -15,7 +15,7 @@ import {
   removeStep,
   sameBehaviour,
   simulate,
-} from '../src/lib/workflow.ts';
+} from '@agentry/shared/workflow';
 
 // The example from docs/ARCHITECTURE.md §5: a plain list with implied order.
 const list: Sequence = {

@@ -1,6 +1,6 @@
 import type { Channel, Route } from '@agentry/shared';
+import { fillVariables, type Scenario, type Visit } from '@agentry/shared/workflow';
 import { stepName } from '../../lib/labels';
-import { fillVariables, type Scenario, type Visit } from '../../lib/workflow';
 import Select from '../ui/Select';
 import { kindOf } from './stepTypes';
 
