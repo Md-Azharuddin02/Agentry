@@ -79,7 +79,9 @@ interface ConversationProps {
 /** Messages with the streamer and comments for the team, as one chat with the newest at the bottom. */
 export default function Conversation({ streamer, users, onSent }: ConversationProps) {
   const [view, setView] = useState<View>('all');
-  const [mode, setMode] = useState<Mode>(streamer.participations.length ? 'reply' : 'comment');
+  const [picked, setMode] = useState<Mode>(streamer.participations.length ? 'reply' : 'comment');
+  // Without a campaign there is nothing to send a message from.
+  const mode = streamer.participations.length ? picked : 'comment';
   const thread = useRef<HTMLElement>(null);
   const items = buildTimeline(streamer).filter((item) => view === 'all' || item.kind === view);
   const comments = streamer.comments.length;
@@ -101,7 +103,6 @@ export default function Conversation({ streamer, users, onSent }: ConversationPr
           onChange={(next) => {
             setView(next);
             if (next === 'comment') setMode('comment');
-            if (next === 'message' && streamer.participations.length) setMode('reply');
           }}
         />
       </div>

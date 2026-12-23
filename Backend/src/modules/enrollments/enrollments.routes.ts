@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { EnrollmentDetail, Message, Ok, Sequence, TimelineEvent } from '@agentry/shared';
 import { firstStep } from '@agentry/shared/workflow';
 import { Router } from 'express';
@@ -12,6 +13,8 @@ import { MESSAGE } from '../streamers/streamers.routes.js';
 
 const ok: Ok = { ok: true };
 const Resume = z.object({ step_id: z.string().max(40).optional() });
+/** How long a stalled database may hold up a reply. After that the teammate may have given up and be trying again. */
+const STALL_MS = 5000;
 const bodyError = 'Write a message first.';
 const Reply = z.object({
   channel: z.enum(['discord', 'email'], { error: 'Choose email or Discord.' }),
@@ -76,6 +79,7 @@ export const enrollmentsRoutes = Router()
     res.json(ok);
   })
   .post('/enrollments/:id/reply', async (req, res) => {
+    const started = Date.now();
     const id = idParam(req, 'Streamer');
     const { channel, body, subject } = parseBody(Reply, req.body);
     const to = await one<Recipient>(
@@ -102,6 +106,7 @@ export const enrollmentsRoutes = Router()
     );
     let externalId: string;
     try {
+      if (Date.now() - started > STALL_MS) throw new SendError('the database was too slow, please try again');
       externalId = await adapter.send(to, {
         body,
         subject: channel === 'email' ? line : undefined,
@@ -114,17 +119,26 @@ export const enrollmentsRoutes = Router()
       if (!(e instanceof SendError)) console.error(`reply to enrollment ${id} failed`, e);
       throw new AppError('CHANNEL_ERROR', `Couldn't send: ${e instanceof SendError ? e.message : 'please try again'}.`);
     }
-    // It has gone out, so an error from here on would only make them send it twice.
-    try {
+    // It has gone out, so an error or a long wait from here on would only make them send it twice.
+    const record = async () => {
       await pool.query("UPDATE messages SET status = 'sent', external_id = $2, created_at = now() WHERE id = $1", [
         saved?.id,
         externalId,
       ]);
-      await pool.query("UPDATE messages SET handled = true WHERE enrollment_id = $1 AND direction = 'in'", [id]);
+      // Only what came in before this reply: anything newer still needs an answer.
+      await pool.query("UPDATE messages SET handled = true WHERE enrollment_id = $1 AND direction = 'in' AND id < $2", [
+        id,
+        saved?.id,
+      ]);
       // Answered by a person, so the next branch shouldn't react to the old reply.
-      await pool.query('UPDATE enrollments SET last_intent = NULL, updated_at = now() WHERE id = $1', [id]);
-    } catch (e) {
-      console.error(`reply to enrollment ${id} was sent but not recorded`, e);
-    }
+      await pool.query(
+        `UPDATE enrollments SET updated_at = now(), last_intent = CASE WHEN EXISTS
+           (SELECT 1 FROM messages WHERE enrollment_id = $1 AND direction = 'in' AND id > $2) THEN last_intent END
+         WHERE id = $1`,
+        [id, saved?.id],
+      );
+    };
+    const recorded = record().catch((e) => console.error(`reply to enrollment ${id} was sent but not recorded`, e));
+    await Promise.race([recorded, sleep(STALL_MS, undefined, { ref: false })]);
     res.json(ok);
   });
