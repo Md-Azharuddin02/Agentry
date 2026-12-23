@@ -22,6 +22,7 @@ const permissions: [string, Record<Role, boolean>][] = [
   ['Change organization settings', { admin: true, member: false }],
 ];
 
+/** Admins only: Settings hides this section from members. */
 export default function Team() {
   const me = useUser();
   const { data = [], error, loading, reload, retry } = useApi<User[]>('/users');
@@ -29,7 +30,6 @@ export default function Team() {
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState<{ kind: 'role' | 'remove'; user: User }>();
   const [resetting, setResetting] = useState<User>();
-  const isAdmin = me.role === 'admin';
 
   const user = asking?.user;
   const nextRole: Role = user?.role === 'admin' ? 'member' : 'admin';
@@ -49,14 +49,10 @@ export default function Team() {
   return (
     <>
       <div className="section-head">
-        <p className="muted">
-          {isAdmin ? 'Everyone who can sign in to Agentry.' : 'Only admins can add people or change roles.'}
-        </p>
-        {isAdmin && (
-          <Button size="sm" icon={Plus} onClick={() => setAdding(true)}>
-            Add member
-          </Button>
-        )}
+        <p className="muted">Everyone who can sign in to Agentry.</p>
+        <Button size="sm" icon={Plus} onClick={() => setAdding(true)}>
+          Add member
+        </Button>
       </div>
       <DataTable
         label="Team members"
@@ -80,38 +76,34 @@ export default function Team() {
           },
           { key: 'email', header: 'Email', sortValue: (u) => u.email, cell: (u) => u.email },
           { key: 'role', header: 'Role', sortValue: (u) => roles[u.role], cell: (u) => roles[u.role] },
-          ...(isAdmin
-            ? [
-                {
-                  key: 'actions',
-                  header: 'Actions',
-                  align: 'right' as const,
-                  cell: (u: User) =>
-                    u.id !== me.id && (
-                      <Dropdown
-                        label={`Actions for ${u.name}`}
-                        icon={Ellipsis}
-                        variant="ghost"
-                        size="sm"
-                        items={[
-                          {
-                            label: u.role === 'admin' ? 'Make member' : 'Make admin',
-                            icon: u.role === 'admin' ? UserRound : ShieldCheck,
-                            onSelect: () => setAsking({ kind: 'role', user: u }),
-                          },
-                          { label: 'Set new password', icon: KeyRound, onSelect: () => setResetting(u) },
-                          {
-                            label: 'Remove from team',
-                            icon: Trash2,
-                            danger: true,
-                            onSelect: () => setAsking({ kind: 'remove', user: u }),
-                          },
-                        ]}
-                      />
-                    ),
-                },
-              ]
-            : []),
+          {
+            key: 'actions',
+            header: 'Actions',
+            align: 'right',
+            cell: (u) =>
+              u.id !== me.id && (
+                <Dropdown
+                  label={`Actions for ${u.name}`}
+                  icon={Ellipsis}
+                  variant="ghost"
+                  size="sm"
+                  items={[
+                    {
+                      label: u.role === 'admin' ? 'Make member' : 'Make admin',
+                      icon: u.role === 'admin' ? UserRound : ShieldCheck,
+                      onSelect: () => setAsking({ kind: 'role', user: u }),
+                    },
+                    { label: 'Set new password', icon: KeyRound, onSelect: () => setResetting(u) },
+                    {
+                      label: 'Remove from team',
+                      icon: Trash2,
+                      danger: true,
+                      onSelect: () => setAsking({ kind: 'remove', user: u }),
+                    },
+                  ]}
+                />
+              ),
+          },
         ]}
         empty={<EmptyState icon={Users} title="No team members" description="Add someone to work with you." />}
       />

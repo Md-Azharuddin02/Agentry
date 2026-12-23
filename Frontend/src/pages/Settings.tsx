@@ -5,8 +5,9 @@ import Notifications from '../components/settings/Notifications';
 import OrganizationSettings from '../components/settings/OrganizationSettings';
 import Team from '../components/settings/Team';
 import Tabs from '../components/ui/Tabs';
+import { useUser } from '../lib/session';
 
-const tabs = [
+const allTabs = [
   { id: 'connections', label: 'Connections' },
   { id: 'team', label: 'Team and permissions' },
   { id: 'notifications', label: 'Notifications' },
@@ -16,13 +17,15 @@ const tabs = [
 export default function Settings() {
   const { tab } = useParams();
   const navigate = useNavigate();
+  const { role } = useUser();
+  const tabs = allTabs.filter((t) => t.id !== 'team' || role === 'admin');
   const current = tabs.find((t) => t.id === tab)?.id ?? 'connections';
   return (
     <>
-      <PageHeader title="Settings" description="Connections, your team and how Agentry keeps you informed." />
+      <PageHeader title="Settings" description="Connections, notifications and your organization." />
       <Tabs
         label="Settings sections"
-        tabs={[...tabs]}
+        tabs={tabs}
         value={current}
         onChange={(next) => navigate(`/settings/${next}`, { replace: true })}
       >
