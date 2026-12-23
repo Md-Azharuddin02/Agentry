@@ -1,5 +1,6 @@
 import type { InboxItem, SystemStatus } from '@agentry/shared';
 import {
+  ClipboardList,
   Inbox,
   LayoutDashboard,
   type LucideIcon,
@@ -30,6 +31,7 @@ const groups: { label?: string; items: { to: string; label: string; icon: Lucide
     items: [
       { to: '/campaigns', label: 'Campaigns', icon: Megaphone },
       { to: '/streamers', label: 'Streamers', icon: Users },
+      { to: '/onboarding', label: 'Onboarding', icon: ClipboardList },
     ],
   },
   {

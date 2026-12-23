@@ -51,6 +51,17 @@
   grid-template-columns: repeat(4, 1fr);
   margin: 0;
 }
+.metrics-row {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+/* Keeps the numbers level when a label takes two lines. */
+.metrics-row > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
 .metrics > div {
   padding: var(--s3) var(--s4);
   border-left: 1px solid var(--border);
@@ -121,8 +132,10 @@
   }
 }
 @media (max-width: 599px) {
-  .metrics {
+  .metrics,
+  .metrics-row {
     grid-template-columns: repeat(2, 1fr);
+    grid-auto-flow: row;
   }
   .metrics > div:nth-child(odd) {
     border-left: 0;

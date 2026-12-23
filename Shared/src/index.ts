@@ -31,7 +31,7 @@ export type Target = string;
 
 // ---------- plan ----------
 /** What a condition step can look at. */
-export type Check = 'replied' | 'has_discord' | 'has_email';
+export type Check = 'replied' | 'has_discord' | 'has_email' | 'form_submitted' | 'call_booked' | 'documents_done';
 
 /** A target left out means the connection hasn't been made yet: fine in a draft, refused on publish. */
 export type Step = {
@@ -83,6 +83,8 @@ export interface NotificationSettings {
   needs_reply: boolean;
   failures: boolean;
   connections: boolean;
+  /** Calls booked, moved, cancelled or coming up, in campaigns they own. */
+  calls: boolean;
   daily_summary: boolean;
 }
 
@@ -186,6 +188,8 @@ export interface Participation {
   step_id: string | null;
   next_run_at: string | null;
   sequence: Sequence;
+  /** Null when the campaign has no onboarding. */
+  onboarding: OnboardingStatus | null;
 }
 
 /** Internal: never sent to the streamer. */
@@ -298,9 +302,177 @@ export interface SystemStatus {
     email: { enabled: boolean; receiving: boolean; connected: boolean; error: string | null };
   };
   ai: { enabled: boolean; reads_replies: boolean };
+  /** `live`: Calendly tells us about changes at once. Otherwise they are noticed before each reminder. */
+  calendly: { enabled: boolean; connected: boolean; live: boolean; error: string | null };
+  /** Room taken by streamers' documents, in bytes. */
+  files: { used: number; limit: number };
+}
+
+// ---------- onboarding ----------
+export type FieldType =
+  | 'text'
+  | 'long_text'
+  | 'email'
+  | 'phone'
+  | 'link'
+  | 'number'
+  | 'date'
+  /** One of `options`. */
+  | 'choice'
+  /** Any number of `options`. */
+  | 'choices';
+
+export interface FormField {
+  id: string;
+  type: FieldType;
+  label: string;
+  hint?: string;
+  required: boolean;
+  options?: string[];
+}
+
+/** What a campaign asks of its streamers. GET and PUT /campaigns/:id/onboarding */
+export interface OnboardingSetup {
+  enabled: boolean;
+  /** Shown to the streamer; the campaign's own name never is. */
+  title: string;
+  intro: string;
+  fields: FormField[];
+  /** The call to book after the form. Left out when the campaign has none. */
+  call?: CallType;
+  /** Files to send. Left out when the campaign needs none. */
+  documents?: DocumentField[];
+  /** To read and sign, in plain text. Left out when there is none. */
+  agreement?: Agreement;
+}
+
+/** A file a campaign asks for. */
+export interface DocumentField {
+  id: string;
+  label: string;
+  required: boolean;
+}
+
+export interface Agreement {
+  title: string;
+  text: string;
+}
+
+/** A kind of meeting set up in Calendly. GET /calendly/event-types. On saving, only `id` counts. */
+export interface CallType {
+  id: string;
+  name: string;
+  minutes: number;
+  url: string;
+}
+
+/** A call a streamer has booked. */
+export interface Call {
+  starts_at: string;
+  ends_at: string;
+  /** Pages at Calendly. */
+  reschedule_url: string;
+  cancel_url: string;
+}
+
+/** By field id. Empty answers are left out. */
+export type FormAnswers = Record<string, string | string[]>;
+
+/** One answered question, worded as when they answered it. */
+export interface FormAnswer {
+  id: string;
+  label: string;
+  type: FieldType;
+  value: string | string[];
+}
+
+/** Worked out from what the streamer has done. */
+export type OnboardingStatus =
+  | 'not_invited'
+  | 'pending'
+  | 'form_submitted'
+  | 'call_booked'
+  /** Files to send or the agreement to sign. */
+  | 'documents_pending'
+  | 'completed';
+
+/** One row of GET /onboardings: a streamer in a campaign that has onboarding. */
+export interface OnboardingRow {
+  enrollment_id: number;
+  streamer: Person;
+  campaign: Person;
+  status: OnboardingStatus;
+  /** When the current link stops working; null when there is no link. */
+  expires_at: string | null;
+  invited_at: string | null;
+  submitted_at: string | null;
+  /** When their booked call starts. */
+  call_at: string | null;
+}
+
+export interface OnboardingDetail extends OnboardingRow {
+  /** `place` is a join link, phone number or address. */
+  call: (Call & { place: string | null }) | null;
+  /** The streamer's private page; null when it hasn't been made or was turned off. */
+  link: string | null;
+  /** Null until they send the form. */
+  answers: FormAnswer[] | null;
+  documents: SentDocument[];
+  /** What they signed, as it read then. Null until they sign. */
+  signature: Signature | null;
+}
+
+/** A file from a streamer. Download: GET /documents/:id */
+export interface SentDocument {
+  id: number;
+  /** What the campaign asked for, worded as when they sent it. */
+  label: string;
+  name: string;
+  size: number;
+  uploaded_at: string;
+}
+
+export interface Signature {
+  title: string;
+  /** As typed by the streamer. */
+  name: string;
+  signed_at: string;
+  /** As reported by their connection; null when unknown. */
+  ip: string | null;
+  browser: string | null;
+}
+
+/** What the streamer's page needs. GET /portal/:token, no sign-in. Never includes their answers. */
+export interface Portal {
+  organization: string;
+  first_name: string;
+  title: string;
+  intro: string;
+  fields: FormField[];
+  submitted_at: string | null;
+  /** Null when the campaign has no call. `booking_url` is null until the form is sent, and once a call is booked. */
+  call: { minutes: number; booking_url: string | null; booked: Call | null } | null;
+  /** What to send, and whether we have it. */
+  documents: (DocumentField & { sent: boolean })[];
+  /** Null when the campaign has none. Once signed, the text is the one they signed. */
+  agreement: (Agreement & { version: string; signed: { name: string; at: string } | null }) | null;
 }
 
 // ---------- request bodies ----------
+/** POST /portal/:token/form */
+export interface SubmitFormInput {
+  answers: FormAnswers;
+}
+/** POST /portal/:token/call: Calendly's address for the booking, as its page reports it. */
+export interface CallBookedInput {
+  invitee: string;
+}
+/** POST /portal/:token/agreement. `version` is the one they read, so nobody signs text they haven't seen. */
+export interface SignInput {
+  version: string;
+  name: string;
+  agreed: true;
+}
 export interface LoginInput {
   email: string;
   password: string;

@@ -22,9 +22,10 @@ TypeScript everywhere · Node.js 24 + Express 5 · PostgreSQL (Neon) · React 19
 │   │   ├── db/                 pg pool, migration runner, migrations/NNN_*.sql
 │   │   ├── http/               AppError + error middleware, requireUser
 │   │   ├── modules/            one router per API area (auth, users, campaigns, workflows,
-│   │   │                       streamers, enrollments, executions, inbox, webhooks, system)
+│   │   │                       streamers, enrollments, executions, inbox, onboarding, webhooks, system)
 │   │   ├── engine/             runs every streamer's plan, handles replies, emails the team
 │   │   ├── channels/           email (Mailjet SMTP), reply mailbox (IMAP), Discord bot
+│   │   ├── calendly/           Calendly API and webhook signature
 │   │   └── ai/                 Gemini drafting and reply reading, keyword rules
 │   ├── test/                   node:test against a real Postgres test DB
 │   ├── Dockerfile
@@ -131,4 +132,5 @@ After the first manual setup below, deploys run from GitHub Actions ([docs/CI-CD
    ```bash
    pnpm --filter @agentry/keepalive deploy
    ```
-5. **Cal.com:** point a webhook at `https://<pages-domain>/hooks/goal/<campaign token>`.
+5. **Calendly (optional):** set `CALENDLY_TOKEN` on the API. It subscribes to bookings by itself.
+6. **Cal.com:** point a webhook at `https://<pages-domain>/hooks/goal/<campaign token>`.

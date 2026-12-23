@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Agentry</title>
     <script>
-      // Every page waits for this answer, so ask before the app's code arrives. Not on the sign-in page: the
-      // browser would hand the old "signed out" answer to the first page after signing in.
-      if (location.pathname !== '/login') {
+      // Every page waits for this answer, so ask before the app's code arrives. Streamers' onboarding pages have no
+      // account to ask about. Not on the sign-in page either: the browser would hand the old "signed out" answer to the first page after signing in.
+      if (!/^\/(login$|welcome\/)/.test(location.pathname)) {
         const link = document.createElement('link');
         Object.assign(link, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: '/api/auth/me' });
         document.head.append(link);

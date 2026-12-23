@@ -16,7 +16,8 @@ function mockApi(): Plugin {
         for await (const chunk of req) raw += chunk;
         // Long enough to see loading states.
         await new Promise((resolve) => setTimeout(resolve, 250));
-        const { status, body } = handle(req.method ?? 'GET', req.url ?? '/', raw ? JSON.parse(raw) : undefined);
+        const json = raw && req.headers['content-type'] === 'application/json' ? JSON.parse(raw) : undefined;
+        const { status, body } = handle(req.method ?? 'GET', req.url ?? '/', json);
         res.statusCode = status;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(body));

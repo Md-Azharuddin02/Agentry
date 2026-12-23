@@ -1,5 +1,7 @@
-import { Router, urlencoded } from 'express';
+import { Router, raw, urlencoded } from 'express';
+import { bookingPath, signedByCalendly } from '../../calendly/client.js';
 import { many, one, pool } from '../../db/pool.js';
+import { syncCall } from '../../engine/calls.js';
 import { reachGoal, setStatus } from '../../engine/progress.js';
 import { AppError } from '../../http/errors.js';
 
@@ -33,6 +35,25 @@ const page = (title: string, body: string) => `<!doctype html><html lang="en"><m
 <h1 style="margin:0;font-size:1.25rem">${title}</h1>${body}</main></body></html>`;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Calendly signs the exact bytes it sent, so this has to come before anything that parses the body. */
+export const calendlyWebhook = Router().post(
+  '/hooks/calendly/:key',
+  raw({ type: '*/*', limit: '1mb' }),
+  async (req, res) => {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!signedByCalendly(req.get('Calendly-Webhook-Signature') ?? '', body))
+      throw new AppError('UNAUTHENTICATED', 'The signature is not valid');
+    const { payload } = JSON.parse(body.toString()) as { payload?: { uri?: unknown } };
+    const uri = String(payload?.uri);
+    // Only a sign that something changed: Calendly is asked for the booking itself. If that fails, it sends this again.
+    if (bookingPath(uri))
+      await syncCall(uri).catch((e) => {
+        if (!(e instanceof AppError && e.code === 'NOT_FOUND')) throw e;
+      });
+    res.json({ ok: true });
+  },
+);
 
 // No session: the token in the URL is the credential (ARCHITECTURE.md §6.3).
 export const webhooksRoutes = Router()

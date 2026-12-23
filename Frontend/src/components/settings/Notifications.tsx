@@ -9,6 +9,7 @@ import LoadState from '../ui/LoadState';
 const options: [keyof NotificationSettings, string, string][] = [
   ['needs_reply', 'A streamer needs a reply', 'When outreach pauses for a person, such as after a question.'],
   ['failures', 'A message fails', 'When a workflow stops because something could not be sent.'],
+  ['calls', 'A call is booked', 'Also when it is moved, cancelled or coming up. For campaigns you own.'],
   ['connections', 'A connection breaks', 'When Discord or email stops working.'],
   ['daily_summary', 'Daily summary', "Yesterday's activity at 9:00 in your organization's time zone."],
 ];

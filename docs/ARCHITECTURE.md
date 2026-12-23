@@ -138,7 +138,7 @@ messages(id PK, enrollment_id FK NULL, streamer_id FK,
 events(id PK, enrollment_id FK, text, created_at)
 ```
 
-`002_app.sql` adds roles, notification choices and `removed_at` to users; `owner_id`, `draft`, `published_at` and `edited_at` to campaigns; `goal_at`, `error` and `error_detail` to enrollments; unsubscribing to streamers; and the `organization` (one row) and `comments` tables. The migrations are the source of truth.
+`002_app.sql` adds roles, notification choices and `removed_at` to users; `owner_id`, `draft`, `published_at` and `edited_at` to campaigns; `goal_at`, `error` and `error_detail` to enrollments; unsubscribing to streamers; and the `organization` (one row) and `comments` tables. `003_onboarding.sql` adds `onboarding` (the form, JSON) to campaigns and the `onboardings` table: one row per enrollment with its link token, expiry, answers and when they were sent. `004_calls.sql` adds `calls` (bookings; at most one current per enrollment, enforced by an index) and `call_notices` (each confirmation and reminder, once per call, kind and side). `005_documents.sql` adds `documents` (the files themselves, one per enrollment and requested document) and `signatures` (one per enrollment, never changed). The migrations are the source of truth.
 
 ### 4.2 Enrollment state machine
 
@@ -159,16 +159,16 @@ events(id PK, enrollment_id FK, text, created_at)
 
 A plan (called a **workflow** in the UI) is a set of steps stored as JSON on the campaign, each naming the steps it leads to. The editor draws it as a canvas; the AI produces the same structure, so "describe, then tweak" needs no conversion.
 
-| Step            | Fields                                                                                                                          | Behaviour                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `trigger`       | `next`                                                                                                                          | Where every streamer starts; exactly one                              |
-| `message`       | `channel` (discord/email), `subject` (email), `body` with `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`, `next` | Send, then continue                                                   |
-| `wait`          | `days` (fractional allowed), `next`                                                                                             | Sleep; **a reply ends the wait early**                                |
-| `branch`        | `routes`: `interested`, `question`, `not_interested`, `no_reply`, `other` → step id                                             | Route on the AI's reading of the latest reply since the last branch   |
-| `condition`     | `check`: `replied`, `has_discord`, `has_email`; `yes`, `no`                                                                     | Route on a fact about the streamer                                    |
-| `check_goal`    | `yes`, `no`                                                                                                                     | Route on whether the booking or form has come in                      |
-| `update_status` | `status`: `needs_human`, `completed`, `stopped`; `next` for `needs_human`                                                       | Set the status. `needs_human` pauses until resumed; the others finish |
-| `stop`          | —                                                                                                                               | End the plan                                                          |
+| Step            | Fields                                                                                                                                                 | Behaviour                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `trigger`       | `next`                                                                                                                                                 | Where every streamer starts; exactly one                              |
+| `message`       | `channel` (discord/email), `subject` (email), `body` with `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`, `{{onboarding_link}}`, `next` | Send, then continue                                                   |
+| `wait`          | `days` (fractional allowed), `next`                                                                                                                    | Sleep; **a reply ends the wait early**                                |
+| `branch`        | `routes`: `interested`, `question`, `not_interested`, `no_reply`, `other` → step id                                                                    | Route on the AI's reading of the latest reply since the last branch   |
+| `condition`     | `check`: `replied`, `has_discord`, `has_email`, `form_submitted`, `call_booked`, `documents_done`; `yes`, `no`                                         | Route on a fact about the streamer                                    |
+| `check_goal`    | `yes`, `no`                                                                                                                                            | Route on whether the booking or form has come in                      |
+| `update_status` | `status`: `needs_human`, `completed`, `stopped`; `next` for `needs_human`                                                                              | Set the status. `needs_human` pauses until resumed; the others finish |
+| `stop`          | —                                                                                                                                                      | End the plan                                                          |
 
 Rules (checked on publish; drafts may be unfinished). `Shared/src/workflow.ts` implements them for the editor and the server:
 
@@ -227,7 +227,19 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
 
 `POST /hooks/goal/{campaign_token}` with any JSON. The server walks the payload, collects every string, and completes enrollments in that campaign whose streamer email or Discord id appears, or whose Discord username is the answer to a question about Discord. Cal.com links in automated messages also carry the streamer's own token (`metadata[agentry]`), which comes back with the booking, so it is matched whatever email they book with. This works with Cal.com's `payload.attendees[].email` and any form tool without per-vendor code. The token is the credential.
 
-### 6.4 Describe-it
+### 6.4 Onboarding
+
+1. A message with `{{onboarding_link}}` is about to go out, or a teammate makes a link by hand. The enrollment gets a random token, and the streamer a private address: `/welcome/<token>`. Each automated send renews its 30 days.
+2. The streamer fills in the campaign's form. One `UPDATE … WHERE form_at IS NULL` decides the only submission, so a double click cannot send it twice.
+3. The engine's `reachGoal` runs, as for a booking: the streamer jumps to the next step that asks about it, or completes. Reminders in between are never sent.
+4. **Calls.** After the form, the page shows Calendly's own booking page in a frame. Its link carries a reference that comes back with the booking, so it is matched whatever email they book with. The page and Calendly's signed webhook both call `syncCall`, which reads the booking from Calendly and records what changed; duplicates and wrong order do no harm.
+5. A cancelled call undoes the goal and hands the streamer to a person. They can book again from the same link.
+6. `call_notices` holds what to send and when; the engine's loop sends it. Calendly emails the streamer's confirmation, so Agentry adds only a Discord one, plus reminders a day and an hour before on the channel last used. The campaign's owner gets emails. Before each reminder, Calendly is asked whether the call still stands.
+7. **Documents and agreement** come last. Files go into Postgres, up to `FILES_LIMIT_MB` in all, checked under a lock. Signing stores the exact text, its SHA-256, the sentence agreed to, the typed name, time, IP address and browser. Together they are one part, `documents_done`.
+
+The design and what comes next: [onboarding design](superpowers/specs/2026-12-23-onboarding-design.md).
+
+### 6.5 Describe-it
 
 Team types a description → `POST /campaigns/:id/draft` → Gemini returns a plan through **structured outputs** constrained to the step schema → the server validates it with the same rules as a manual save → returned to the builder **unsaved**. The human reviews, edits, publishes.
 
@@ -260,7 +272,11 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 ### 7.4 Security
 
 - Passwords: scrypt with per-user salt. Sessions: random 256-bit token (only its hash is stored), httpOnly, `SameSite=Lax`, `Secure` in production, 30-day expiry, server-side revocable.
-- All API routes except login and webhooks require a session.
+- All API routes except login, webhooks and the onboarding portal require a session.
+- Onboarding links hold a random 192-bit token that expires after 30 days and can be replaced or turned off. It is stored readable, because reminders repeat it; the page it opens never shows answers.
+- Calendly's webhook is checked by signature (key derived from `CALENDLY_TOKEN`) and age, and booking details are only ever read from Calendly's API.
+- Streamers' files: the link is checked before the body is read; the type comes from the contents; names are cleaned; they are only ever served to signed-in teammates, as downloads. They are not scanned for viruses.
+- A signature shows that someone with the private link agreed to that exact text at that time. It doesn't verify identity. The IP address is passed on by our proxy; someone calling the API directly could fake it.
 - Webhooks authenticated by a per-campaign 144-bit random token in the URL.
 - Every request body validated with zod; SQL fully parameterised.
 - Secrets only in Render environment variables; never shipped to the browser.

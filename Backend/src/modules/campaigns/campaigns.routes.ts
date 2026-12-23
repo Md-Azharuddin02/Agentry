@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Campaign, CampaignRow, Channel, EnrollmentRow, Ok, Sequence } from '@agentry/shared';
-import { firstStep } from '@agentry/shared/workflow';
+import { firstStep, usesVariable } from '@agentry/shared/workflow';
 import { Router } from 'express';
 import { z } from 'zod';
 import { draftWorkflow } from '../../ai/draft.js';
@@ -55,16 +55,17 @@ export async function getCampaign(id: number): Promise<Campaign> {
 }
 
 /** Everything that would make a launched campaign send nothing, or something broken. */
-function checkLaunch(c: Campaign): void {
+function checkLaunch(c: Campaign, onboarding: boolean): void {
   if (!firstStep(c.sequence)) throw invalid(`${c.name} has no published workflow yet, so it can't be launched.`);
   if (c.channels.includes('discord') && !channels.discord)
     throw invalid('The plan sends Discord messages, but the Discord bot is not set up yet');
   if (c.channels.includes('email') && !channels.email)
     throw invalid('The plan sends emails, but email is not set up yet');
-  const usesLink = c.sequence.steps.some(
-    (s) => s.type === 'message' && /\{\{\s*goal_link\s*\}\}/.test(`${s.subject ?? ''}${s.body}`),
-  );
-  if (usesLink && !c.goal_link) throw invalid('A message includes the goal link, but this campaign has none yet.');
+  const uses = (name: string) => c.sequence.steps.some((s) => s.type === 'message' && usesVariable(s, name));
+  if (uses('goal_link') && !c.goal_link)
+    throw invalid('A message includes the goal link, but this campaign has none yet.');
+  if (uses('onboarding_link') && !onboarding)
+    throw invalid('A message includes the onboarding link, but onboarding is turned off for this campaign.');
 }
 
 export const campaignsRoutes = Router()
@@ -108,7 +109,8 @@ export const campaignsRoutes = Router()
   .post('/campaigns/:id/launch', async (req, res) => {
     const id = idParam(req, 'Campaign');
     const campaign = await getCampaign(id);
-    checkLaunch(campaign);
+    const setup = await one("SELECT 1 FROM campaigns WHERE id = $1 AND (onboarding->>'enabled')::boolean", [id]);
+    checkLaunch(campaign, Boolean(setup));
     await transaction(async (db) => {
       await db.query("UPDATE campaigns SET status = 'active' WHERE id = $1", [id]);
       await db.query(

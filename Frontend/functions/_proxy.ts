@@ -9,5 +9,8 @@ interface Env {
 export const proxy: PagesFunction<Env> = async ({ request, env }) => {
   if (!env.API_ORIGIN) return new Response('API_ORIGIN is not configured', { status: 500 });
   const url = new URL(request.url);
-  return fetch(new Request(new URL(url.pathname + url.search, env.API_ORIGIN), request));
+  const forwarded = new Request(new URL(url.pathname + url.search, env.API_ORIGIN), request);
+  // Kept with signed agreements. Set here even when empty, so a visitor can't make one up.
+  forwarded.headers.set('X-Visitor-IP', request.headers.get('CF-Connecting-IP') ?? '');
+  return fetch(forwarded);
 };

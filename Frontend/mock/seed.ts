@@ -1,15 +1,22 @@
 import type {
+  Agreement,
+  CallType,
   CampaignStatus,
   Channel,
   Comment,
+  DocumentField,
   EnrollmentStatus,
+  FormAnswer,
   Intent,
   Message,
+  OnboardingDetail,
+  OnboardingSetup,
   Organization,
   Sequence,
   TimelineEvent,
   User,
 } from '@agentry/shared';
+import { starterSetup } from '@agentry/shared/onboarding';
 import { openInEditor } from '@agentry/shared/workflow';
 
 // Tables shaped like Backend/src/db/migrations, plus the fields the UI specification adds.
@@ -27,6 +34,7 @@ export interface CampaignRecord {
   webhook_token: string;
   created_at: string;
   owner_id: number | null;
+  onboarding: OnboardingSetup | null;
 }
 export interface StreamerRecord {
   id: number;
@@ -46,7 +54,19 @@ export interface EnrollmentRecord {
   next_run_at: string | null;
   updated_at: string;
 }
+export interface OnboardingRecord {
+  enrollment_id: number;
+  token: string | null;
+  expires_at: string;
+  created_at: string;
+  form_at: string | null;
+  answers: FormAnswer[] | null;
+  call: OnboardingDetail['call'];
+  documents: (OnboardingDetail['documents'][number] & { field: string })[];
+  signature: (NonNullable<OnboardingDetail['signature']> & { text: string }) | null;
+}
 export interface Db {
+  onboardings: OnboardingRecord[];
   users: User[];
   organization: Organization;
   campaigns: CampaignRecord[];
@@ -201,6 +221,27 @@ const STEP_AT: Record<EnrollmentStatus, string | null> = {
   failed: 's5',
 };
 
+/** What Calendly offers in the sample. */
+export const sampleCalls: CallType[] = [
+  { id: 'intro', name: 'Intro call', minutes: 30, url: 'https://calendly.com/' },
+  { id: 'deep-dive', name: 'Partnership call', minutes: 60, url: 'https://calendly.com/' },
+];
+const sampleDocuments: DocumentField[] = [
+  { id: 'd1', label: 'Photo ID', required: true },
+  { id: 'd2', label: 'Tax form', required: false },
+];
+const sampleAgreement: Agreement = {
+  title: 'Talent agreement',
+  text: 'This is sample text, not a real contract.\n\n1. You take part in the podcast.\n2. The agency pays you within 30 days.',
+};
+export const sampleCall = (start: number): NonNullable<OnboardingDetail['call']> => ({
+  starts_at: new Date(start).toISOString(),
+  ends_at: new Date(start + 30 * 60_000).toISOString(),
+  place: 'https://meet.example.com/northwind',
+  reschedule_url: 'https://calendly.com/',
+  cancel_url: 'https://calendly.com/',
+});
+
 export function createDb(now = Date.now()): Db {
   const ago = (hours: number) => new Date(now - hours * HOUR).toISOString();
   const db: Db = {
@@ -216,6 +257,7 @@ export function createDb(now = Date.now()): Db {
     messages: [],
     events: [],
     comments: [],
+    onboardings: [],
   };
 
   for (let i = 0; i < 90; i++) {
@@ -249,6 +291,18 @@ export function createDb(now = Date.now()): Db {
       webhook_token: `sample-token-${campaignId}`,
       created_at: ago(200 + ci * 90),
       owner_id: c.owner,
+      onboarding:
+        ci === 0
+          ? { ...starterSetup, enabled: true }
+          : ci === 1
+            ? {
+                ...starterSetup,
+                enabled: true,
+                call: sampleCalls[0],
+                documents: sampleDocuments,
+                agreement: sampleAgreement,
+              }
+            : null,
     });
 
     for (let n = 0; n < c.size; n++) {
@@ -354,6 +408,63 @@ export function createDb(now = Date.now()): Db {
       });
     }
   });
+
+  // The first two campaigns onboard whoever has shown interest.
+  for (const e of db.enrollments) {
+    if (e.campaign_id > 2 || !['completed', 'needs_human'].includes(e.status)) continue;
+    const s = db.streamers.find((row) => row.id === e.streamer_id);
+    const done = e.status === 'completed';
+    const sample: FormAnswer['value'][] = [
+      s?.name ?? '',
+      s?.email ?? 'hello@example.com',
+      '+44 20 7946 0958',
+      'Twitch',
+      'https://twitch.tv/example',
+      '48000',
+      '950',
+      ['Tuesday', 'Thursday'],
+      'After 6pm, London time',
+      '',
+    ];
+    db.onboardings.push({
+      enrollment_id: e.id,
+      token: `sample-${e.id}`,
+      expires_at: ago(-20 * 24),
+      created_at: ago(80),
+      form_at: done ? e.updated_at : null,
+      answers: done
+        ? starterSetup.fields.flatMap(({ id, label, type }, i) =>
+            sample[i]?.length ? [{ id, label, type, value: sample[i] }] : [],
+          )
+        : null,
+      // Some are over, some still to come.
+      call: done && e.campaign_id === 2 ? sampleCall(now + ((e.id % 5) - 2) * 86_400_000) : null,
+      documents:
+        done && e.campaign_id === 2
+          ? [
+              {
+                id: e.id,
+                field: 'd1',
+                label: 'Photo ID',
+                name: 'passport.jpg',
+                size: 1_840_000,
+                uploaded_at: e.updated_at,
+              },
+            ]
+          : [],
+      // One of them hasn't signed yet.
+      signature:
+        done && e.campaign_id === 2 && e.id % 3
+          ? {
+              ...sampleAgreement,
+              name: 'Sample Name',
+              signed_at: e.updated_at,
+              ip: '203.0.113.7',
+              browser: 'Sample browser',
+            }
+          : null,
+    });
+  }
 
   db.comments.push(
     {

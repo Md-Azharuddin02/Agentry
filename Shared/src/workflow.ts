@@ -6,7 +6,7 @@ import type { Check, Route, Sequence, Step, Target } from './index.js';
 export type StepType = Step['type'];
 export const MAX_STEPS = 50;
 export const DISCORD_MAX = 2000;
-export const VARIABLES = ['first_name', 'name', 'goal_link', 'campaign'];
+export const VARIABLES = ['first_name', 'name', 'goal_link', 'onboarding_link', 'campaign'];
 
 const ROUTES: [Route, string][] = [
   ['interested', 'Interested'],
@@ -19,6 +19,9 @@ export const checks: Record<Check, string> = {
   replied: 'They have replied',
   has_discord: 'They have a Discord name',
   has_email: 'They have an email address',
+  form_submitted: 'They have submitted the onboarding form',
+  call_booked: 'They have booked the onboarding call',
+  documents_done: 'They have sent the documents and signed',
 };
 
 export interface Output {
@@ -252,6 +255,9 @@ export function simulate(seq: Sequence, scenario: Scenario): Visit[] {
     replied: scenario.reply !== 'no_reply',
     has_discord: scenario.hasDiscord,
     has_email: scenario.hasEmail,
+    form_submitted: scenario.goalDone,
+    call_booked: scenario.goalDone,
+    documents_done: scenario.goalDone,
   };
   const visits: Visit[] = [];
   let step: Step | undefined = seq.steps.find((s) => s.type === 'trigger');
@@ -275,6 +281,10 @@ export function simulate(seq: Sequence, scenario: Scenario): Visit[] {
   }
   return visits;
 }
+
+/** Whether a message includes this detail. */
+export const usesVariable = ({ subject = '', body }: { subject?: string; body: string }, name: string) =>
+  [...`${subject} ${body}`.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].some((m) => m[1] === name);
 
 export const fillVariables = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, name: string) => values[name] ?? match);

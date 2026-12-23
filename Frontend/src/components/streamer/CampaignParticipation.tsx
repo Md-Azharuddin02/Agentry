@@ -1,10 +1,11 @@
 import type { Participation, StreamerDetail } from '@agentry/shared';
-import { CircleCheck, CircleStop, Play } from 'lucide-react';
+import { CircleCheck, CircleStop, ClipboardList, Play } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../lib/api';
-import { countedSteps, outreachStatus, stepName, stepPosition } from '../../lib/labels';
+import { countedSteps, onboardingStatus, outreachStatus, stepName, stepPosition } from '../../lib/labels';
 import { useAction } from '../../lib/useApi';
+import OnboardingDialog from '../onboarding/OnboardingDialog';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -53,7 +54,7 @@ interface CampaignParticipationProps {
 export default function CampaignParticipation({ streamer, onChange }: CampaignParticipationProps) {
   const { busy, run } = useAction();
   const toast = useToast();
-  const [asking, setAsking] = useState<{ kind: 'resume' | 'stop'; item: Participation }>();
+  const [asking, setAsking] = useState<{ kind: 'resume' | 'stop' | 'onboarding'; item: Participation }>();
   const post = (item: Participation, action: string) =>
     api(`/enrollments/${item.enrollment_id}/${action}`, { method: 'POST' });
 
@@ -102,6 +103,11 @@ export default function CampaignParticipation({ streamer, onChange }: CampaignPa
                     Stop
                   </Button>
                 )}
+                {item.onboarding && (
+                  <Button size="sm" icon={ClipboardList} onClick={() => setAsking({ kind: 'onboarding', item })}>
+                    Onboarding: {onboardingStatus[item.onboarding].label.toLowerCase()}
+                  </Button>
+                )}
               </div>
             </div>
           </li>
@@ -109,6 +115,14 @@ export default function CampaignParticipation({ streamer, onChange }: CampaignPa
       </ul>
       {asking?.kind === 'resume' && (
         <ResumeDialog item={asking.item} onDone={onChange} onClose={() => setAsking(undefined)} />
+      )}
+      {asking?.kind === 'onboarding' && (
+        <OnboardingDialog
+          enrollmentId={asking.item.enrollment_id}
+          name={streamer.name}
+          onChange={onChange}
+          onClose={() => setAsking(undefined)}
+        />
       )}
       {asking?.kind === 'stop' && (
         <ConfirmDialog

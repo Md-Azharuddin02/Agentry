@@ -28,7 +28,13 @@ const OrganizationPatch = z.object({
     .optional(),
 });
 const onOff = z.boolean({ error: 'Choose on or off for each email.' });
-const Notifications = z.object({ needs_reply: onOff, failures: onOff, connections: onOff, daily_summary: onOff });
+const Notifications = z.object({
+  needs_reply: onOff,
+  failures: onOff,
+  connections: onOff,
+  calls: onOff,
+  daily_summary: onOff,
+});
 
 /** Nobody can change their own role or remove themselves, so there is always an admin left. */
 function teammateId(req: Request, res: Response): number {

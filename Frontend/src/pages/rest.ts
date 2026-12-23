@@ -4,6 +4,7 @@ export { default as Campaigns } from './Campaigns';
 export { default as Execution } from './Execution';
 export { default as ExecutionLogs } from './ExecutionLogs';
 export { default as Inbox } from './Inbox';
+export { default as Onboarding } from './Onboarding';
 export { default as Settings } from './Settings';
 export { default as Streamer } from './Streamer';
 export { default as Streamers } from './Streamers';

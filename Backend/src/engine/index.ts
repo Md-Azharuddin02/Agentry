@@ -1,10 +1,13 @@
-import type { Channel, EnrollmentStatus, Route, Sequence, Step } from '@agentry/shared';
-import { fillVariables } from '@agentry/shared/workflow';
+import type { Channel, Check, EnrollmentStatus, OnboardingSetup, Route, Sequence, Step } from '@agentry/shared';
+import { fillVariables, usesVariable } from '@agentry/shared/workflow';
 import { channels } from '../channels/index.js';
 import { PermanentSendError, type Recipient, SendError } from '../channels/types.js';
 import { env } from '../config/env.js';
 import { many, one, pool } from '../db/pool.js';
+import { sendCallNotices } from './calls.js';
+import { emailLimitReached } from './limit.js';
 import { notifyTeam } from './notify.js';
+import { documentsDone, sendableLink } from './onboarding.js';
 import { addEvent, setStatus } from './progress.js';
 
 /**
@@ -27,6 +30,7 @@ interface Run {
   campaign: string;
   goal_link: string;
   sequence: Sequence;
+  onboarding: OnboardingSetup | null;
   streamer: Recipient & { unsubscribed_at: string | null; unsubscribe_token: string };
 }
 
@@ -69,7 +73,7 @@ async function fail(id: number, error: string, detail: string | null): Promise<v
 
 async function runStep(id: number): Promise<void> {
   const run = await one<Run>(
-    `SELECT e.id, e.step_id, e.attempts, e.last_intent, e.goal_at, c.name AS campaign, c.goal_link, c.sequence,
+    `SELECT e.id, e.step_id, e.attempts, e.last_intent, e.goal_at, c.name AS campaign, c.goal_link, c.sequence, c.onboarding,
        to_jsonb(s) AS streamer
      FROM enrollments e JOIN campaigns c ON c.id = e.campaign_id JOIN streamers s ON s.id = e.streamer_id
      WHERE e.id = $1 AND e.status = 'active'`,
@@ -85,13 +89,15 @@ async function runStep(id: number): Promise<void> {
     case 'branch':
       return advance(run, step.routes[run.last_intent ?? 'no_reply'], { forgetReply: true });
     case 'condition': {
-      const yes =
-        step.check === 'has_email'
-          ? run.streamer.email
-          : step.check === 'has_discord'
-            ? (run.streamer.discord_id ?? run.streamer.discord_handle)
-            : await one("SELECT 1 FROM messages WHERE enrollment_id = $1 AND direction = 'in' LIMIT 1", [id]);
-      return advance(run, yes ? step.yes : step.no);
+      const answer: Record<Check, () => unknown> = {
+        has_email: () => run.streamer.email,
+        has_discord: () => run.streamer.discord_id ?? run.streamer.discord_handle,
+        replied: () => one("SELECT 1 FROM messages WHERE enrollment_id = $1 AND direction = 'in' LIMIT 1", [id]),
+        form_submitted: () => one('SELECT 1 FROM onboardings WHERE enrollment_id = $1 AND form_at IS NOT NULL', [id]),
+        call_booked: () => one('SELECT 1 FROM calls WHERE enrollment_id = $1 AND cancelled_at IS NULL', [id]),
+        documents_done: () => documentsDone(id),
+      };
+      return advance(run, (await answer[step.check]()) ? step.yes : step.no);
     }
     case 'check_goal':
       return advance(run, run.goal_at ? step.yes : step.no);
@@ -178,10 +184,19 @@ async function sendStep(run: Run, step: Step & { type: 'message' }): Promise<voi
   const adapter = channels[step.channel];
   if (!adapter?.status.connected)
     return hold(run, 5, `Waiting: ${step.channel === 'email' ? 'email' : 'Discord'} isn't connected`);
-  if (step.channel === 'email' && (await emailsToday()) >= env.EMAIL_DAILY_LIMIT)
+  if (step.channel === 'email' && (await emailLimitReached()))
     return hold(run, 60, 'Waiting: the daily email limit has been reached');
 
+  let onboardingLink = '';
+  if (usesVariable(step, 'onboarding_link')) {
+    if (!run.onboarding?.enabled)
+      return finish(run.id, 'needs_human', 'Paused for a person: onboarding is turned off for this campaign');
+    const link = await sendableLink(run.id);
+    if (!link) return finish(run.id, 'needs_human', 'Paused for a person: their onboarding link is turned off');
+    onboardingLink = link;
+  }
   const values = {
+    onboarding_link: onboardingLink,
     first_name: streamer.name.split(/\s+/)[0] ?? streamer.name,
     name: streamer.name,
     goal_link: personalLink(run.goal_link, streamer.unsubscribe_token),
@@ -243,20 +258,13 @@ async function sendStep(run: Run, step: Step & { type: 'message' }): Promise<voi
   await advance(run, step.next);
 }
 
-const emailsToday = async () =>
-  (
-    await one<{ count: number }>(
-      `SELECT count(*)::int AS count FROM messages
-       WHERE channel = 'email' AND direction = 'out' AND status = 'sent' AND created_at > now() - interval '24 hours'`,
-    )
-  )?.count ?? 0;
-
 export function startEngine(): { stop(): Promise<void> } {
   let stopping = false;
   let current: Promise<void> | undefined;
   const loop = async () => {
     try {
       while (!stopping && (await tick()) > 0);
+      if (!stopping) await sendCallNotices();
       if (!stopping) await notifyTeam();
     } catch (e) {
       console.error('engine tick failed', e);

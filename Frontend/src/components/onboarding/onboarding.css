@@ -1,0 +1,106 @@
+/* ---------- the streamer's page ---------- */
+.welcome {
+  justify-items: center;
+  min-height: calc(100dvh - var(--banner));
+}
+.welcome > * {
+  width: min(600px, 100%);
+}
+.welcome .brand-mark {
+  font: var(--type-panel);
+}
+.welcome-text {
+  display: grid;
+  gap: var(--s2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.welcome .panel-body {
+  padding: var(--s6);
+}
+.welcome-done {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+.welcome-when {
+  font: var(--type-panel);
+}
+.booking {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.onboarding-form {
+  display: grid;
+  gap: var(--s5);
+}
+.onboarding-form > .btn {
+  justify-self: start;
+}
+
+.check-group {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.check-group legend {
+  padding: 0;
+  font: var(--type-button);
+}
+.check-group > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+.check-group label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control);
+  overflow-wrap: anywhere;
+}
+.check-group input {
+  flex: none;
+}
+
+/* ---------- the team's screens ---------- */
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font: var(--type-button);
+}
+.check-line input {
+  flex: none;
+}
+.documents {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.answers {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+}
+.answers dt {
+  font: var(--type-label);
+  color: var(--text-2);
+}
+.answers dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 599px) {
+  .welcome .panel-body {
+    padding: var(--s4);
+  }
+  .onboarding-form > .btn {
+    justify-self: stretch;
+  }
+}

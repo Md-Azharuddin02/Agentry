@@ -28,7 +28,13 @@ const contacts: Record<string, Channel[]> = {
 /** Follows one made-up streamer through the draft. The canvas shows the same path. */
 export default function TestPanel({ campaign, goalLink, scenario, onScenario, visits }: TestPanelProps) {
   const reach = scenario.hasDiscord ? (scenario.hasEmail ? 'Discord and email' : 'Discord only') : 'Email only';
-  const sample = { first_name: 'Alex', name: 'Alex Morgan', campaign, goal_link: goalLink || '(no link set)' };
+  const sample = {
+    first_name: 'Alex',
+    name: 'Alex Morgan',
+    campaign,
+    goal_link: goalLink || '(no link set)',
+    onboarding_link: '(their onboarding link)',
+  };
   const last = visits.at(-1)?.step;
   const finished = last?.type === 'stop' || last?.type === 'update_status';
   return (

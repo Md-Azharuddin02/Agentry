@@ -1,5 +1,14 @@
 import type { Channel, SystemStatus } from '@agentry/shared';
-import { CalendarCheck, type LucideIcon, Mail, MessageSquare, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  CalendarCheck,
+  CalendarDays,
+  FileText,
+  type LucideIcon,
+  Mail,
+  MessageSquare,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../lib/api';
@@ -14,8 +23,10 @@ const states: Record<'connected' | 'connecting' | 'error' | 'off', { label: stri
   error: { label: 'Problem', tone: 'error' },
   off: { label: 'Not connected', tone: 'neutral' },
 };
-const stateOf = (c: SystemStatus['channels'][Channel]) =>
+const stateOf = (c: Pick<SystemStatus['channels'][Channel], 'enabled' | 'connected' | 'error'>) =>
   !c.enabled ? 'off' : c.error ? 'error' : c.connected ? 'connected' : 'connecting';
+
+const megabytes = (bytes: number) => Math.ceil(bytes / 1024 / 1024).toLocaleString('en');
 
 interface ConnectionProps {
   icon: LucideIcon;
@@ -38,7 +49,7 @@ function Connection({ icon: Icon, name, state, children, settings }: ConnectionP
         {children}
         {settings && (
           <details open={state === 'error' || state === 'off'}>
-            <summary>{state === 'connected' ? 'Server settings' : 'How to fix this'}</summary>
+            <summary>{!state || state === 'connected' ? 'Server settings' : 'How to fix this'}</summary>
             <p>
               Ask the person who runs your Agentry server to check these settings, then restart it. They hold passwords,
               so they are never shown or edited here.
@@ -60,6 +71,7 @@ export default function Connections() {
   const { busy, run } = useAction();
   if (!data) return <LoadState what="connections" error={error} onRetry={retry} />;
   const { discord, email } = data.channels;
+  const { calendly } = data;
   return (
     <>
       <div className="section-head">
@@ -105,6 +117,24 @@ export default function Connections() {
           <p>Google Gemini drafts workflows and can read replies.</p>
           {!data.ai.reads_replies && (
             <p className="note">Reading replies is off: unclear ones are handed to a person.</p>
+          )}
+        </Connection>
+        <Connection icon={CalendarDays} name="Calendly" state={stateOf(calendly)} settings={['CALENDLY_TOKEN']}>
+          <p>Lets streamers book a call while onboarding.</p>
+          {calendly.error && <p className="tone-error">{calendly.error}</p>}
+          {calendly.connected && !calendly.live && (
+            <p className="note">
+              Calendly can't send news to this server yet. Calls moved or cancelled later are noticed before each
+              reminder.
+            </p>
+          )}
+        </Connection>
+        <Connection icon={FileText} name="Documents" settings={['FILES_LIMIT_MB']}>
+          <p>
+            {megabytes(data.files.used)} of {megabytes(data.files.limit)} MB used by streamers' documents.
+          </p>
+          {data.files.used > data.files.limit * 0.9 && (
+            <p className="tone-error">Almost full. Delete documents you no longer need, or raise the limit.</p>
           )}
         </Connection>
         <Connection icon={CalendarCheck} name="Booking and forms">

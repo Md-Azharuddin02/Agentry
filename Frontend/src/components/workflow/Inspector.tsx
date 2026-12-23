@@ -31,6 +31,7 @@ const variableLabels: Record<string, string> = {
   first_name: 'First name',
   name: 'Full name',
   goal_link: 'Booking or form link',
+  onboarding_link: 'Onboarding link',
   campaign: 'Campaign name',
 };
 const help: Partial<Record<Step['type'], string>> = {

@@ -30,7 +30,7 @@ const actions = {
     icon: Trash2,
     variant: 'danger',
     effect: () =>
-      "Outreach stops and this campaign's messages and history are removed. The streamers are kept. This can't be undone.",
+      "Outreach stops, and this campaign's messages, history, documents and signed agreements are deleted. The streamers are kept. This can't be undone.",
   },
 } as const;
 
