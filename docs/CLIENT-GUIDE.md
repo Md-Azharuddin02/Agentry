@@ -18,6 +18,36 @@ Open the campaign's Details tab and copy the **Webhook address** into Cal.com or
 - For people you only know on Discord, add a question to your form with the word "Discord" in it, asking for their username.
 - You can always mark someone completed by hand.
 
+## Onboard streamers
+
+Each streamer gets a private page with your questions. They don't need an account.
+
+1. **Set the questions.** Open the campaign's Onboarding tab, turn onboarding on, and change the starter questions to fit. Preview shows what streamers see.
+2. **Send the link.** In the workflow, open a message, choose Insert detail → Onboarding link. Each streamer gets their own. To send one by hand, open **Onboarding**, choose the streamer and copy their link.
+3. **Add a call, if you want one.** Under Call, choose a meeting from your Calendly. Streamers pick a time right after the form. Set your free hours and the video link in Calendly.
+4. **Ask for documents and a signature, if you need them.** On the same tab, add the documents streamers must send, and paste your agreement. They come after the call is booked.
+5. **Follow progress.** The Onboarding page shows how far each streamer is. Open one to see their answers and call, and to download their documents and signed agreement.
+
+| Onboarding status | It means                                   |
+| ----------------- | ------------------------------------------ |
+| Not invited       | They have no link yet                      |
+| Pending           | They have a link but haven't sent the form |
+| Form submitted    | The form is in; they still have to book    |
+| Call booked       | The call is still to come                  |
+| Documents pending | Files to send, or the agreement to sign    |
+| Completed         | Everything is done, and the call is over   |
+
+- When someone has finished every part, their reminders stop by themselves.
+- Calendly emails them the confirmation. Agentry reminds them a day and an hour before, on Discord or by email.
+- The campaign's owner gets an email when a call is booked, moved, cancelled or coming up. If nobody owns the campaign, the whole team does. Turn it off in Settings → Notifications.
+- If a call is cancelled, that streamer is handed to you. They can book again with the same link.
+- Agentry can't tell whether someone showed up. "Completed" means the time of the call has passed.
+- A link works for 30 days. A new link turns the old one off. Anyone who has the link can fill in the form, so share it only with that streamer.
+- The form and each document can be sent once. If a file is wrong, delete it: the streamer can then send it again.
+- Documents can be PDF, JPG or PNG, up to 10 MB each. Settings → Connections shows how much room is left. Delete IDs and other private files when you no longer need them. Files aren't checked for viruses, so open them with care.
+- **What a signature proves:** that someone with that private link ticked the box and typed that name, for exactly that text, at that time. It doesn't prove who they are. Ask a lawyer whether that is enough for your contracts.
+- Changing the agreement doesn't affect people who already signed. Deleting a campaign deletes its documents and signed agreements, so download what you must keep.
+
 ## Every day
 
 - **Dashboard** shows what needs you first. **My work** covers campaigns you own; **All work** covers the whole team. Members start on My work. Change a campaign's owner in its Details tab.
@@ -46,6 +76,7 @@ Open the campaign's Details tab and copy the **Webhook address** into Cal.com or
 ## For whoever runs the server
 
 - Settings are environment variables on the API; [Backend/.env.example](../Backend/.env.example) explains each one. Restart after a change.
+- **Calendly:** in Calendly, open the Profile menu → Developer → Personal access tokens, make one with `users:read`, `event_types:read`, `scheduled_events:read` and `webhooks:write`, and set it as `CALENDLY_TOKEN`. Only that person's meetings can be chosen. If the server sleeps when idle, reminders can be late.
 - **Changing a password or key:** create the new one, replace it in the API's settings, restart, check Settings → Connections, then delete the old one.
 - **Is it up?** Open `/health` on the API address. `"status": "ok"` means the server and the database are working.
 - **Nothing is going out:** check that the campaign is launched, Connections shows no problem, the daily limit isn't reached, and `TEST_RECIPIENTS_ONLY` is off on the live server.

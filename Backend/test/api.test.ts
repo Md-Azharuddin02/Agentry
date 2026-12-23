@@ -110,7 +110,7 @@ test('organization and notification settings are saved and checked', async () =>
     name: 'Northwind',
     timezone: 'UTC',
   });
-  const next = { needs_reply: false, failures: true, connections: true, daily_summary: true };
+  const next = { needs_reply: false, failures: true, connections: true, calls: true, daily_summary: true };
   assert.equal((await member('PUT', '/notifications', { ...next, failures: 'yes' })).status, 400);
   await member('PUT', '/notifications', next);
   assert.deepEqual((await member('GET', '/notifications')).body, next);

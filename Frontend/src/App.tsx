@@ -14,11 +14,14 @@ const Campaigns = lazy(() => rest().then((m) => ({ default: m.Campaigns })));
 const Execution = lazy(() => rest().then((m) => ({ default: m.Execution })));
 const ExecutionLogs = lazy(() => rest().then((m) => ({ default: m.ExecutionLogs })));
 const Inbox = lazy(() => rest().then((m) => ({ default: m.Inbox })));
+const Onboarding = lazy(() => rest().then((m) => ({ default: m.Onboarding })));
 const Settings = lazy(() => rest().then((m) => ({ default: m.Settings })));
 const Streamer = lazy(() => rest().then((m) => ({ default: m.Streamer })));
 const Streamers = lazy(() => rest().then((m) => ({ default: m.Streamers })));
 const Workflows = lazy(() => rest().then((m) => ({ default: m.Workflows })));
 const Workflow = lazy(() => import('./pages/Workflow'));
+// For streamers, without an account, so it brings none of the team's pages along.
+const Welcome = lazy(() => import('./pages/Welcome'));
 
 // Component review page: `pnpm dev`, then /dev/components. Never part of a production build.
 const Components = import.meta.env.DEV ? lazy(() => import('./dev/Components')) : null;
@@ -33,6 +36,16 @@ export default function App() {
       )}
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route
+          path="/welcome/:token"
+          element={
+            <ErrorBoundary>
+              <Suspense fallback={<main aria-busy="true">Loading…</main>}>
+                <Welcome />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
         <Route element={<RequireUser />}>
           {/* Its own full-window layout: the canvas needs the room. */}
           <Route
@@ -51,6 +64,7 @@ export default function App() {
             <Route path="/campaigns/:id/:tab?" element={<Campaign />} />
             <Route path="/streamers" element={<Streamers />} />
             <Route path="/streamers/:id" element={<Streamer />} />
+            <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/inbox" element={<Inbox />} />
             <Route path="/workflows" element={<Workflows />} />
             <Route path="/logs" element={<ExecutionLogs />} />

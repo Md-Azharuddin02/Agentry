@@ -3,6 +3,7 @@ import { Pause, Play, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import CampaignDetails from '../components/campaign/CampaignDetails';
+import CampaignOnboarding from '../components/campaign/CampaignOnboarding';
 import CampaignStreamers from '../components/campaign/CampaignStreamers';
 import ImportDialog from '../components/campaign/ImportDialog';
 import PlanSummary from '../components/campaign/PlanSummary';
@@ -18,6 +19,7 @@ import { useApi } from '../lib/useApi';
 const tabs = [
   { id: 'streamers', label: 'Streamers' },
   { id: 'plan', label: 'Workflow' },
+  { id: 'onboarding', label: 'Onboarding' },
   { id: 'details', label: 'Details' },
 ] as const;
 
@@ -104,6 +106,7 @@ export default function Campaign() {
           <CampaignStreamers key={imports} campaign={campaign} onImport={() => setImporting(true)} onChange={reload} />
         )}
         {current === 'plan' && <PlanSummary campaign={campaign} />}
+        {current === 'onboarding' && <CampaignOnboarding key={campaign.id} campaignId={campaign.id} />}
         {current === 'details' && <CampaignDetails key={campaign.id} campaign={campaign} onSaved={reload} />}
       </Tabs>
       {importing && (

@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { startCalendly } from './calendly/client.js';
 import { startChannels, stopChannels } from './channels/index.js';
 import { env } from './config/env.js';
 import { migrate } from './db/migrate.js';
@@ -10,6 +11,7 @@ import { seedAdmin } from './modules/auth/auth.routes.js';
 await migrate();
 await seedAdmin();
 await startChannels(handleInbound);
+startCalendly();
 
 const server = createApp().listen(env.PORT, () => console.log(`agentry api listening on :${env.PORT}`));
 const engine = env.ENGINE === 'on' ? startEngine() : undefined;

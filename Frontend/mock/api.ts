@@ -1,4 +1,5 @@
 import type {
+  CallBookedInput,
   Campaign,
   CampaignRow,
   ChangePasswordInput,
@@ -17,12 +18,17 @@ import type {
   Message,
   NotificationSettings,
   Ok,
+  OnboardingDetail,
+  OnboardingSetup,
   Organization,
+  Portal,
   ReplyInput,
   ResumeInput,
   Sequence,
+  SignInput,
   StreamerDetail,
   StreamerRow,
+  SubmitFormInput,
   SystemStatus,
   UpdateCampaignInput,
   UpdateStreamerInput,
@@ -31,8 +37,17 @@ import type {
   WorkflowDetail,
   WorkflowRow,
 } from '@agentry/shared';
+import { checkAnswers, nameProblem, setupProblems, starterSetup } from '@agentry/shared/onboarding';
 import { findProblems, firstStep, inOrder, MAX_STEPS, openInEditor, sameBehaviour } from '@agentry/shared/workflow';
-import { type CampaignRecord, createDb, type EnrollmentRecord, type StreamerRecord } from './seed.ts';
+import {
+  type CampaignRecord,
+  createDb,
+  type EnrollmentRecord,
+  type OnboardingRecord,
+  type StreamerRecord,
+  sampleCall,
+  sampleCalls,
+} from './seed.ts';
 
 /**
  * Development-only sample API (docs/API.md). vite.config.ts serves it in place of the backend.
@@ -46,10 +61,12 @@ export interface Result {
 class Failure extends Error {
   status: number;
   code: ErrorCode;
-  constructor(status: number, code: ErrorCode, message: string) {
+  details?: unknown;
+  constructor(status: number, code: ErrorCode, message: string, details?: unknown) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 const invalid = (message: string) => new Failure(400, 'VALIDATION_ERROR', message);
@@ -145,6 +162,129 @@ export function createMockApi() {
   const lastMessage = (messages: Message[], direction: 'in' | 'out') =>
     latest(messages.filter((m) => m.direction === direction).map((m) => m.created_at));
 
+  const noFiles = () => new Failure(501, 'NOT_IMPLEMENTED', 'The sample data has no files to download.');
+  const onboardingOf = (e: EnrollmentRecord) => db.onboardings.find((o) => o.enrollment_id === e.id);
+  const hasOnboarding = (e: EnrollmentRecord) =>
+    Boolean(find(db.campaigns, String(e.campaign_id), 'Campaign').onboarding?.enabled || onboardingOf(e)?.form_at);
+  const documentsDone = (o: OnboardingRecord, setup?: OnboardingSetup | null) =>
+    Boolean(o.signature || !setup?.agreement) &&
+    !setup?.documents?.some((d) => d.required && !o.documents.some((f) => f.field === d.id));
+  const onboarding = (e: EnrollmentRecord): OnboardingDetail => {
+    if (!hasOnboarding(e)) throw missing('Onboarding');
+    const o = onboardingOf(e);
+    const setup = find(db.campaigns, String(e.campaign_id), 'Campaign').onboarding;
+    const done = o?.form_at && (o.call ? o.call.ends_at < now() : !setup?.call);
+    return {
+      enrollment_id: e.id,
+      streamer: person(find(db.streamers, String(e.streamer_id), 'Streamer')),
+      campaign: person(find(db.campaigns, String(e.campaign_id), 'Campaign')),
+      status: done
+        ? documentsDone(o, setup)
+          ? 'completed'
+          : 'documents_pending'
+        : o?.call
+          ? 'call_booked'
+          : o?.form_at
+            ? 'form_submitted'
+            : o
+              ? 'pending'
+              : 'not_invited',
+      call_at: o?.call?.starts_at ?? null,
+      call: o?.call ?? null,
+      expires_at: o?.token ? o.expires_at : null,
+      invited_at: o?.created_at ?? null,
+      submitted_at: o?.form_at ?? null,
+      link: o?.token ? `${globalThis.location?.origin ?? 'http://localhost:5173'}/welcome/${o.token}` : null,
+      answers: o?.answers ?? null,
+      documents: (o?.documents ?? []).map(({ field: _field, ...d }) => d),
+      signature: o?.signature ?? null,
+    };
+  };
+  /** The streamer's own page: no sign-in, only the token. */
+  const portal = (
+    method: string,
+    token: string,
+    action: string | undefined,
+    field: string | undefined,
+    body: unknown,
+  ): Portal | Ok => {
+    const o = db.onboardings.find((row) => row.token === token && row.expires_at > now());
+    const e = db.enrollments.find((row) => row.id === o?.enrollment_id);
+    const setup = db.campaigns.find((c) => c.id === e?.campaign_id)?.onboarding;
+    if (!o || !e || !setup?.enabled)
+      throw new Failure(404, 'NOT_FOUND', "This link doesn't work any more. Ask the person who sent it for a new one.");
+    if (method === 'GET' && !action)
+      return {
+        organization: db.organization.name,
+        first_name: find(db.streamers, String(e.streamer_id), 'Streamer').name.split(' ')[0] ?? '',
+        title: setup.title,
+        intro: setup.intro,
+        fields: setup.fields,
+        submitted_at: o.form_at,
+        call: setup.call
+          ? { minutes: setup.call.minutes, booking_url: o.form_at && !o.call ? setup.call.url : null, booked: o.call }
+          : null,
+        documents: (setup.documents ?? []).map((d) => ({ ...d, sent: o.documents.some((f) => f.field === d.id) })),
+        agreement: setup.agreement
+          ? {
+              ...(o.signature ?? setup.agreement),
+              version: (o.signature ?? setup.agreement).text,
+              signed: o.signature && { name: o.signature.name, at: o.signature.signed_at },
+            }
+          : null,
+      };
+    const finish = () => {
+      if (!o.form_at || (setup.call && !o.call) || !documentsDone(o, setup)) return ok;
+      e.status = 'completed';
+      e.next_run_at = null;
+      return ok;
+    };
+    if (method === 'POST' && action === 'call') {
+      if (!(body as CallBookedInput).invitee) throw invalid('Book a time first.');
+      o.call ??= sampleCall(Date.now() + 3 * 86_400_000);
+      addEvent(e, 'Call booked');
+      return finish();
+    }
+    if (method === 'PUT' && action === 'documents') {
+      const wanted = setup.documents?.find((d) => d.id === field);
+      if (!wanted) throw new Failure(404, 'NOT_FOUND', "This document isn't needed any more.");
+      const id = nextId(db.onboardings.flatMap((row) => row.documents));
+      // The sample keeps no files, only that one was sent.
+      const file = { name: 'document.pdf', size: 100_000, uploaded_at: now() };
+      o.documents.push({ id, field: wanted.id, label: wanted.label, ...file });
+      addEvent(e, `Document sent: ${wanted.label}`);
+      return finish();
+    }
+    if (method === 'POST' && action === 'agreement') {
+      const { version, name, agreed } = body as SignInput;
+      const problem = nameProblem(name ?? '');
+      if (problem || !agreed) throw invalid(problem ?? 'Tick the box to agree.');
+      if (!setup.agreement || o.signature) throw new Failure(409, 'CONFLICT', 'This agreement was already signed.');
+      if (version !== setup.agreement.text)
+        throw new Failure(
+          409,
+          'CONFLICT',
+          'The agreement has changed since you opened this page. Please read it again.',
+        );
+      o.signature = { ...setup.agreement, name: name.trim(), signed_at: now(), ip: null, browser: null };
+      addEvent(e, `Agreement signed by ${o.signature.name}`);
+      return finish();
+    }
+    if (action === 'agreement') throw noFiles();
+    if (method !== 'POST' || action !== 'form') throw new Failure(501, 'NOT_IMPLEMENTED', 'Not built yet');
+    const { answers, errors } = checkAnswers(setup.fields, (body as SubmitFormInput).answers ?? {});
+    if (Object.keys(errors).length)
+      throw new Failure(400, 'VALIDATION_ERROR', 'Some answers need another look.', { fields: errors });
+    if (o.form_at) throw new Failure(409, 'CONFLICT', 'This form was already sent.');
+    o.form_at = now();
+    o.answers = setup.fields.flatMap(({ id, label, type }) => {
+      const value = answers[id];
+      return value === undefined ? [] : [{ id, label, type, value }];
+    });
+    addEvent(e, 'Onboarding form submitted');
+    return finish();
+  };
+
   const streamerRow = (s: StreamerRecord): StreamerRow => {
     const rows = participations(s.id);
     const messages = db.messages.filter((m) => m.streamer_id === s.id);
@@ -172,6 +312,7 @@ export function createMockApi() {
         step_id: e.step_id,
         next_run_at: e.next_run_at,
         sequence: c.sequence,
+        onboarding: hasOnboarding(e) ? onboarding(e).status : null,
       })),
       messages: db.messages.filter((m) => m.streamer_id === s.id),
       events: db.events.filter((ev) => rows.some(({ e }) => e.id === ev.enrollment_id)),
@@ -392,11 +533,12 @@ export function createMockApi() {
         needs_reply: true,
         failures: true,
         connections: true,
+        calls: true,
         daily_summary: false,
       },
     'PUT /notifications': (_id, body: NotificationSettings) => {
-      const { needs_reply, failures, connections, daily_summary } = body;
-      const next = { needs_reply, failures, connections, daily_summary };
+      const { needs_reply, failures, connections, calls, daily_summary } = body;
+      const next = { needs_reply, failures, connections, calls, daily_summary };
       if (Object.values(next).some((v) => typeof v !== 'boolean')) throw invalid('Choose on or off for each email.');
       notifications.set(currentUser().id, next);
       return next;
@@ -407,6 +549,8 @@ export function createMockApi() {
         email: { enabled: true, receiving: true, connected: false, error: 'The mailbox password was rejected.' },
       },
       ai: { enabled: true, reads_replies: true },
+      calendly: { enabled: true, connected: true, live: true, error: null },
+      files: { used: 42_000_000, limit: 500 * 1024 * 1024 },
     }),
     'GET /dashboard': (_id, _body, query) => dashboard(Number(query.get('days')) || 7, query.has('mine')),
 
@@ -425,6 +569,7 @@ export function createMockApi() {
         webhook_token: `sample-token-${nextId(db.campaigns)}`,
         created_at: now(),
         owner_id: currentUser().id,
+        onboarding: null,
       };
       applyCampaign(record, { ...body, name: text(body.name) });
       db.campaigns.push(record);
@@ -548,6 +693,66 @@ export function createMockApi() {
         addEvent(e, 'Paused for a person: their step was removed from the workflow');
       }
       return workflow(record);
+    },
+
+    'GET /campaigns/:id/onboarding': (id): OnboardingSetup =>
+      find(db.campaigns, id, 'Campaign').onboarding ?? starterSetup,
+    'PUT /campaigns/:id/onboarding': (id, body: OnboardingSetup) => {
+      const record = find(db.campaigns, id, 'Campaign');
+      const call = body.call && sampleCalls.find((c) => c.id === body.call?.id);
+      if (body.call && !call) throw invalid('That meeting is no longer in Calendly. Choose another one.');
+      const problems = setupProblems(body);
+      if (problems.length) throw invalid(problems.join('\n'));
+      record.onboarding = { ...body, call };
+      return record.onboarding;
+    },
+    'GET /calendly/event-types': () => sampleCalls,
+    'GET /onboardings': () =>
+      db.enrollments
+        .filter(hasOnboarding)
+        .map(onboarding)
+        .map(({ link: _link, answers: _answers, call: _call, documents: _files, signature: _signature, ...row }) => row)
+        .sort((a, b) => ((b.submitted_at ?? b.invited_at ?? '') > (a.submitted_at ?? a.invited_at ?? '') ? 1 : -1)),
+    'GET /enrollments/:id/onboarding': (id) => onboarding(find(db.enrollments, id, 'Onboarding')),
+    'POST /enrollments/:id/onboarding/link': (id) => {
+      const e = find(db.enrollments, id, 'Onboarding');
+      onboarding(e);
+      const link = {
+        token: `sample-${e.id}-${Date.now()}`,
+        expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      };
+      const existing = onboardingOf(e);
+      if (existing) Object.assign(existing, link);
+      else
+        db.onboardings.push({
+          enrollment_id: e.id,
+          ...link,
+          created_at: now(),
+          form_at: null,
+          answers: null,
+          call: null,
+          documents: [],
+          signature: null,
+        });
+      addEvent(e, `Onboarding link made by ${currentUser().name}`);
+      return onboarding(e);
+    },
+    'DELETE /enrollments/:id/onboarding/link': (id) => {
+      const o = onboardingOf(find(db.enrollments, id, 'Onboarding'));
+      if (o) o.token = null;
+      return ok;
+    },
+    'GET /enrollments/:id/onboarding/agreement': () => {
+      throw noFiles();
+    },
+    'GET /documents/:id': () => {
+      throw noFiles();
+    },
+    'DELETE /documents/:id': (id) => {
+      const o = db.onboardings.find((row) => row.documents.some((d) => d.id === Number(id)));
+      if (!o) throw missing('Document');
+      o.documents = o.documents.filter((d) => d.id !== Number(id));
+      return ok;
     },
 
     'GET /executions': (): ExecutionRow[] =>
@@ -687,6 +892,8 @@ export function createMockApi() {
         if (!user) throw new Failure(401, 'UNAUTHENTICATED', 'Wrong email or password');
         return { status: 200, body: user };
       }
+      const [, token, action, field] = pathname.match(/^\/portal\/([^/]+)(?:\/(\w+)(?:\/(\w+))?)?$/) ?? [];
+      if (token) return { status: 200, body: portal(method, token, action, field, body ?? {}) };
       currentUser();
       const id = pathname.match(/\/(\d+)(?=\/|$)/)?.[1];
       const route = routes[`${method} ${pathname.replace(/\/\d+(?=\/|$)/, '/:id')}`];
@@ -694,7 +901,7 @@ export function createMockApi() {
       return { status: 200, body: route(id, (body ?? {}) as never, searchParams) };
     } catch (e) {
       if (!(e instanceof Failure)) throw e;
-      return { status: e.status, body: { error: { code: e.code, message: e.message } } };
+      return { status: e.status, body: { error: { code: e.code, message: e.message, details: e.details } } };
     }
   };
 }

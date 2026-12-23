@@ -43,6 +43,14 @@ const Env = z
     /** Also send unclear replies to Gemini. Off by default: Google's free tier must not be given personal information. */
     AI_READ_REPLIES: z.stringbool().default(false),
 
+    /** Personal access token: lets streamers book calls while onboarding. */
+    CALENDLY_TOKEN: optional,
+    /** Tests point this at a stand-in. */
+    CALENDLY_API_URL: z.url().default('https://api.calendly.com'),
+
+    /** Room for streamers' documents. They live in the database, so keep this well under its size. */
+    FILES_LIMIT_MB: z.coerce.number().positive().default(500),
+
     DISCORD_BOT_TOKEN: optional,
     DISCORD_GUILD_ID: optional,
 
@@ -87,5 +95,6 @@ export const features = {
   emailOut: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS && env.EMAIL_FROM_ADDRESS),
   emailIn: Boolean(env.IMAP_USER && env.IMAP_PASS),
   ai: Boolean(env.GEMINI_API_KEY),
+  calendly: Boolean(env.CALENDLY_TOKEN),
   aiReplies: Boolean(env.GEMINI_API_KEY && env.AI_READ_REPLIES),
 };

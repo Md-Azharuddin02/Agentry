@@ -2,6 +2,7 @@ import type { Comment, Message, Participation, StreamerDetail, StreamerRow, Time
 import { Router } from 'express';
 import { z } from 'zod';
 import { many, one, pool } from '../../db/pool.js';
+import { HAS_ONBOARDING, JOIN_ONBOARDING, STATUS } from '../../engine/onboarding.js';
 import { AppError, idParam, invalid, missing, parseBody } from '../../http/errors.js';
 import { userOf } from '../../http/requireUser.js';
 import { discordFields } from '../campaigns/import.js';
@@ -37,8 +38,10 @@ async function getStreamer(id: number): Promise<StreamerDetail> {
       [id],
     ),
     many<Participation>(
-      `SELECT e.id AS enrollment_id, c.id AS campaign_id, c.name AS campaign_name, e.status, e.step_id, e.next_run_at, c.sequence
-       FROM enrollments e JOIN campaigns c ON c.id = e.campaign_id WHERE e.streamer_id = $1 ORDER BY e.updated_at DESC`,
+      `SELECT e.id AS enrollment_id, c.id AS campaign_id, c.name AS campaign_name, e.status, e.step_id, e.next_run_at, c.sequence,
+         CASE WHEN ${HAS_ONBOARDING} THEN ${STATUS} END AS onboarding
+       FROM enrollments e JOIN campaigns c ON c.id = e.campaign_id ${JOIN_ONBOARDING}
+       WHERE e.streamer_id = $1 ORDER BY e.updated_at DESC`,
       [id],
     ),
     many<Message>(

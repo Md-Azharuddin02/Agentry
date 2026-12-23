@@ -482,7 +482,13 @@ test('a reply that arrives while a teammate is sending stays in the inbox', asyn
 });
 
 test('teammates get one email per round, only for what they chose', async () => {
-  await admin('PUT', '/notifications', { needs_reply: true, failures: true, connections: true, daily_summary: false });
+  await admin('PUT', '/notifications', {
+    needs_reply: true,
+    failures: true,
+    connections: true,
+    calls: true,
+    daily_summary: false,
+  });
   await pool.query('UPDATE users SET notifications = notifications || \'{"needs_reply":false}\' WHERE id = 2');
   await launch();
   await drain();

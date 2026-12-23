@@ -33,7 +33,7 @@ const Step = z.discriminatedUnion('type', [
   z.object({
     ...base,
     type: z.literal('condition'),
-    check: z.enum(['replied', 'has_discord', 'has_email']),
+    check: z.enum(['replied', 'has_discord', 'has_email', 'form_submitted', 'call_booked', 'documents_done']),
     yes: target,
     no: target,
   }),

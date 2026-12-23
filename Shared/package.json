@@ -4,6 +4,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./onboarding": {
+      "types": "./src/onboarding.ts",
+      "built": "./dist/onboarding.js",
+      "default": "./src/onboarding.ts"
+    },
     "./workflow": {
       "types": "./src/workflow.ts",
       "built": "./dist/workflow.js",

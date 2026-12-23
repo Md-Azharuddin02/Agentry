@@ -16,6 +16,8 @@ const LINK = /https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]]/g;
 const LAST_LINK = /\s*(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]])[.!]?$/;
 
 function labelFor(url: string): string {
+  if (/\/welcome\//.test(url)) return 'Start onboarding';
+  if (/\/reschedulings\//.test(url)) return 'Change the time';
   if (/cal\.com|calendly|book|schedul/i.test(url)) return 'Book a time';
   return /form|tally\.so/i.test(url) ? 'Open the form' : 'Open link';
 }

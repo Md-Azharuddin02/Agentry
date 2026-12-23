@@ -9,7 +9,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the domain model and flows.
 | Topic      | Rule                                                                                                                                                                                                                                                         |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Base paths | `/api/*` (authenticated app API), `/hooks/*` (inbound webhooks, token-authenticated), `/health`                                                                                                                                                              |
-| Auth       | Session cookie `agentry_session` (httpOnly, `SameSite=Lax`, `Secure`), set by `POST /api/auth/login`. All `/api/*` routes except login require it                                                                                                            |
+| Auth       | Session cookie `agentry_session` (httpOnly, `SameSite=Lax`, `Secure`), set by `POST /api/auth/login`. All `/api/*` routes except login and `/api/portal/*` require it                                                                                        |
 | IDs        | Integers for rows; plan step ids are short strings (`"s1"`)                                                                                                                                                                                                  |
 | Time       | ISO-8601 UTC strings                                                                                                                                                                                                                                         |
 | Validation | Request bodies validated against the schemas below; unknown fields ignored                                                                                                                                                                                   |
@@ -40,7 +40,7 @@ type Channel = 'discord' | 'email';
 type Intent = 'interested' | 'not_interested' | 'question' | 'goal_done' | 'out_of_office' | 'other';
 type Route = 'interested' | 'question' | 'not_interested' | 'no_reply' | 'other';
 type Target = string; // id of the step to go to; 'end' only in AI drafts
-type Check = 'replied' | 'has_discord' | 'has_email';
+type Check = 'replied' | 'has_discord' | 'has_email' | 'form_submitted' | 'call_booked' | 'documents_done';
 
 // A missing target is an unfinished connection: allowed in a draft, refused on publish.
 type Step = { id: string; position?: { x: number; y: number } } & (
@@ -87,7 +87,7 @@ type Message = {
 };
 ```
 
-Template variables usable in `subject`/`body`: `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`.
+Template variables usable in `subject`/`body`: `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`, `{{onboarding_link}}` (the streamer's private onboarding page).
 
 ---
 
@@ -139,7 +139,7 @@ Ends their sessions right away. Their messages and comments keep their name; the
 ## Organization and notifications
 
 - `GET /api/organization` → `{ name, timezone }`. `PATCH` takes any subset, admin only. `timezone` is an IANA name.
-- `GET /api/notifications` and `PUT /api/notifications` → `{ needs_reply, failures, connections, daily_summary }`, all booleans, for the signed-in user. Which emails Agentry sends them; the daily summary goes out at 9:00 in the organization's time zone.
+- `GET /api/notifications` and `PUT /api/notifications` → `{ needs_reply, failures, connections, calls, daily_summary }`, all booleans, for the signed-in user. Which emails Agentry sends them; the daily summary goes out at 9:00 in the organization's time zone.
 
 ## System
 
@@ -153,9 +153,13 @@ What's connected — drives the setup banner and Settings → Connections. Never
     "discord": { "enabled": true, "connected": true, "error": null },
     "email": { "enabled": true, "receiving": true, "connected": true, "error": null }
   },
-  "ai": { "enabled": true, "reads_replies": false }
+  "ai": { "enabled": true, "reads_replies": false },
+  "calendly": { "enabled": true, "connected": true, "live": true, "error": null },
+  "files": { "used": 42000000, "limit": 524288000 }
 }
 ```
+
+`calendly.live`: Calendly tells us about changes as they happen. Without it, moved and cancelled calls are noticed just before a reminder. `files`: room taken by streamers' documents, in bytes.
 
 ### `GET /health` (no auth)
 
@@ -190,7 +194,7 @@ Any subset of `{ name, goal, goal_link, owner_id }`. New campaigns are owned by 
 
 ### `POST /api/campaigns/:id/launch`
 
-Needs a published workflow. Checks that every channel it uses is configured, places not-yet-started streamers on step 1, sets status `active`.
+Needs a published workflow. Checks that every channel it uses is configured, places not-yet-started streamers on step 1, sets status `active`. Refused while the workflow uses `{{onboarding_link}}` and onboarding is off.
 → `Campaign` · 400 e.g. `The plan sends Discord messages, but the Discord bot is not set up yet`.
 
 ### `POST /api/campaigns/:id/pause` → `Campaign` (status `paused`; engine stops claiming its enrollments; replies are still recorded)
@@ -276,6 +280,90 @@ Sets `active`, runs the chosen step now. 400 `Pick a step to continue from` for 
 Sends on the channel (emails threaded), records the message with `sent_by`, marks this enrollment's inbound messages handled. Does **not** resume the plan.
 → `{ ok: true }` · 502 `Couldn't send: <reason>`.
 
+## Onboarding (team)
+
+Types: `OnboardingSetup`, `FormField`, `OnboardingRow`, `OnboardingDetail` in `Shared/src/index.ts`. The rules for questions and answers are in `Shared/src/onboarding.ts`; the API and the pages run the same ones.
+
+`status` is worked out from what the streamer has done, never stored: `not_invited` (no link yet), `pending` (link made, form not sent), `form_submitted` (call still to book), `call_booked` (the call is still to come), `documents_pending` (files to send or the agreement to sign), `completed` (every part done, and the call is over).
+
+### `GET /api/campaigns/:id/onboarding` → `OnboardingSetup` · 404
+
+A campaign that never saved one gets the starter form, turned off.
+
+### `PUT /api/campaigns/:id/onboarding` `OnboardingSetup` → `OnboardingSetup`
+
+Replaces the whole setup. Up to 40 questions. Answers already sent keep the wording they were given. 400 lists every problem.
+
+`documents` asks for up to 10 files, at least one of them required. `agreement` is a title and plain text, up to 50,000 characters. Leave either out for none. People who already signed keep the text they signed. When a part is removed, streamers who had only that left to do reach the goal at once.
+
+`call: { id }` adds a Calendly meeting, from the list below; its name, length and link are read from Calendly, never from the request. Leave it out for no call. 502 when Calendly can't be reached and the meeting is a new choice.
+
+### `GET /api/calendly/event-types` → `CallType[]`
+
+The active meetings of the connected Calendly account, up to 100. 502 with the reason when it isn't connected or doesn't answer.
+
+### `GET /api/onboardings` → `OnboardingRow[]`
+
+Everyone in a campaign that has onboarding, latest activity first.
+
+### `GET /api/enrollments/:id/onboarding` → `OnboardingDetail` · 404
+
+Adds the current `link`, the `answers`, the `call` with where it takes place, the `documents` they sent and their `signature`.
+
+### `GET /api/enrollments/:id/onboarding/agreement` → text file · 404
+
+The signed text with its record: the sentence they agreed to, name, time, IP address, browser and SHA-256.
+
+### `GET /api/documents/:id` → the file · 404
+
+Always as a download.
+
+### `DELETE /api/documents/:id` → `{ ok: true }` · 404
+
+For good. The streamer can then send it again.
+
+### `POST /api/enrollments/:id/onboarding/link` → `OnboardingDetail`
+
+Makes a link that works for 30 days. An earlier link stops working at once. Not safe to retry blindly: each call makes a new link.
+
+### `DELETE /api/enrollments/:id/onboarding/link` → `{ ok: true }`
+
+Turns the link off. Repeating it changes nothing.
+
+## Onboarding (streamer)
+
+No session: the token in the address is the credential. Unknown, expired, replaced and turned-off links all get the same 404. Responses are never cached.
+
+### `GET /api/portal/:token` → `Portal`
+
+The organization, the streamer's first name, the page text, the questions, when the form was sent, the `call`, the `documents` and the `agreement`. Never the answers, the files, the campaign's name or the call's join link.
+
+`call` is null when the campaign has none. `booking_url` is Calendly's page, given once the form is sent and while nothing is booked; `booked` has the time and the links to change it.
+
+### `POST /api/portal/:token/form` `{ "answers": { "<field id>": "text" | ["choice"] } }` → `{ ok: true }`
+
+- 400: `details.fields` holds a message per question id.
+- Sent once. The same answers again → 200; different answers → 409.
+- Reaches the goal the same way as `POST /hooks/goal/:token`: the streamer moves to the next `check_goal`, or `condition` on `form_submitted`, still ahead of them, or completes. Waiting reminders are not sent. With a call still to book, the goal waits for it.
+
+### `POST /api/portal/:token/call` `{ "invitee": "<Calendly invitee URI>" }` → `{ ok: true }`
+
+Sent by the page when Calendly says a time was booked. The booking itself is read from Calendly, and must carry this streamer's reference. 400 when it isn't theirs or isn't a Calendly address. Safe to repeat.
+
+### `PUT /api/portal/:token/documents/:id` → `{ ok: true }`
+
+The body is the file itself, up to 10 MB; `X-File-Name` holds its name, URI-encoded. PDF, JPG or PNG, decided by the contents, otherwise 400. The same file again → 200; a different one → 409, as is no room left. 404 when the campaign doesn't ask for it.
+
+### `POST /api/portal/:token/agreement` `{ "version", "name", "agreed": true }` → `{ ok: true }`
+
+`version` comes from `GET /api/portal/:token`. 409 when the text has changed since, or it was signed with another name. The same again → 200.
+
+### `GET /api/portal/:token/agreement` → text file · 404
+
+The streamer's own copy, without the IP address and browser.
+
+---
+
 ## Dashboard and streamer profiles
 
 The development sample API (`Frontend/mock/api.ts`) answers these the same way. Types: `Shared/src/index.ts`.
@@ -356,6 +444,10 @@ Cal.com example (`BOOKING_CREATED`):
 → `200 { "matched": 1 }` · `404 { "error": { "code": "NOT_FOUND", "message": "Unknown webhook" } }`. Always 200 for a known token, even with 0 matches, so providers don't retry forever. Cancelled and rejected Cal.com bookings match nobody.
 
 A match completes the streamer, unless a `check_goal` step is still ahead of them: then they jump to that step, its Yes path runs, and they complete when it ends.
+
+### `POST /hooks/calendly/:key`
+
+For Calendly only; the API subscribes itself (`invitee.created`, `invitee.canceled`) when `CALENDLY_TOKEN` is set and `PUBLIC_URL` is https. The `Calendly-Webhook-Signature` header authenticates: HMAC-SHA256 of the raw body, at most 3 minutes old, otherwise 401. The body only says which booking changed: its details are then read from Calendly, so repeats and wrong order do no harm. → `200 { "ok": true }`, also for bookings that aren't from Agentry. A server error makes Calendly send it again.
 
 ### `GET /hooks/unsubscribe/:token` and `POST /hooks/unsubscribe/:token`
 

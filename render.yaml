@@ -41,6 +41,8 @@ services:
         sync: false
       - key: GEMINI_API_KEY # optional
         sync: false
+      - key: CALENDLY_TOKEN # optional
+        sync: false
       - key: DISCORD_BOT_TOKEN
         sync: false
       - key: DISCORD_GUILD_ID
@@ -87,6 +89,8 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: CALENDLY_TOKEN # optional; a test account, so staging never books real calls
         sync: false
       # Use a separate test bot and mailbox, so staging never messages real streamers.
       - key: DISCORD_BOT_TOKEN
