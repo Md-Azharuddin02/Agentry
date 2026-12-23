@@ -119,14 +119,14 @@ Optional extra gate for production: Settings → Environments → production →
 
 ### 4. Hosting
 
-| Service                              | Staging                                                  | Production                                               |
-| ------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------- |
-| **Neon**                             | branch `staging` of the same project                     | branch `main`                                            |
-| **Render** (`render.yaml` Blueprint) | `agentry-api-staging` (tracks `staging`)                 | `agentry-api` (tracks `main`)                            |
-| **Cloudflare Pages** (one project)   | `staging` branch → `https://staging.<project>.pages.dev` | production branch `main` → `https://<project>.pages.dev` |
-| Pages variable `API_ORIGIN`          | _Preview_ environment → staging Render URL               | _Production_ environment → production Render URL         |
-| Discord bot / mailbox                | separate test bot + test mailbox                         | real ones                                                |
-| Keep-alive Worker                    | none (staging may sleep)                                 | pings production `/health`                               |
+| Service                                  | Staging                                                    | Production                                                 |
+| ---------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| **Neon**                                 | branch `staging` of the same project                       | branch `main`                                              |
+| **Render** (`render.yaml` Blueprint)     | `agentry-api-staging` (tracks `staging`)                   | `agentry-api` (tracks `main`)                              |
+| **Cloudflare Pages** (one project)       | `staging` branch → `https://staging.agentry-459.pages.dev` | production branch `main` → `https://agentry-459.pages.dev` |
+| `API_ORIGIN` in `Frontend/wrangler.toml` | `[env.preview.vars]` → staging Render URL                  | `[env.production.vars]` → production Render URL            |
+| Discord bot / mailbox                    | separate test bot + test mailbox                           | real ones                                                  |
+| Keep-alive Worker                        | none (staging may sleep)                                   | pings production `/health`                                 |
 
 Render's free plan includes a limited number of instance hours per month, shared by all free services in the workspace. Keeping only production awake keeps the demo within it; staging wakes on first request (~1 min).
 

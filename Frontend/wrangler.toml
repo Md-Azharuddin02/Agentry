@@ -3,5 +3,8 @@ name = "agentry"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
 
-# Set API_ORIGIN for production in the Cloudflare dashboard (Pages → Settings → Variables),
-# e.g. https://agentry-api.onrender.com. Locally, `wrangler pages dev` reads .dev.vars.
+# Where /api and /hooks are forwarded. With this file in place, Cloudflare ignores variables set in its dashboard.
+# "preview" is every branch except main, so it is staging. Locally, `wrangler pages dev` reads .dev.vars.
+# Production: add [env.production.vars] with the production API once it exists.
+[env.preview.vars]
+API_ORIGIN = "https://agentry-api-4wgb.onrender.com"
