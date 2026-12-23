@@ -41,7 +41,7 @@ Open the campaign's Details tab and copy the **Webhook address** into Cal.com or
 - **Discord:** the bot can only message people who are in your Discord server and allow direct messages. Others are skipped, so follow a Discord step with an email.
 - **Email limit:** there is a daily limit. Messages over it go out as soon as there is room again.
 - **Another address:** a reply from an email address you don't have on file stays in the mailbox and doesn't show in Agentry.
-- **Team:** admins can add people and change roles under Settings → Team and permissions. Members don't see that section.
+- **Team:** to add someone, an admin opens Settings → Team and permissions → Add member, chooses a password and shares it privately. Members don't see that section, or Organization.
 
 ## For whoever runs the server
 

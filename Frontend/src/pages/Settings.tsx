@@ -7,6 +7,7 @@ import Team from '../components/settings/Team';
 import Tabs from '../components/ui/Tabs';
 import { useUser } from '../lib/session';
 
+const adminTabs: string[] = ['team', 'organization'];
 const allTabs = [
   { id: 'connections', label: 'Connections' },
   { id: 'team', label: 'Team and permissions' },
@@ -17,12 +18,17 @@ const allTabs = [
 export default function Settings() {
   const { tab } = useParams();
   const navigate = useNavigate();
-  const { role } = useUser();
-  const tabs = allTabs.filter((t) => t.id !== 'team' || role === 'admin');
+  const isAdmin = useUser().role === 'admin';
+  const tabs = allTabs.filter((t) => isAdmin || !adminTabs.includes(t.id));
   const current = tabs.find((t) => t.id === tab)?.id ?? 'connections';
   return (
     <>
-      <PageHeader title="Settings" description="Connections, notifications and your organization." />
+      <PageHeader
+        title="Settings"
+        description={
+          isAdmin ? 'Connections, your team, notifications and organization.' : 'Connections and notifications.'
+        }
+      />
       <Tabs
         label="Settings sections"
         tabs={tabs}
