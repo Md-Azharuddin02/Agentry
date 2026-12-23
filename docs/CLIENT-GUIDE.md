@@ -20,7 +20,7 @@ Open the campaign's Details tab and copy the **Webhook address** into Cal.com or
 
 ## Every day
 
-- **Dashboard** shows what needs you first.
+- **Dashboard** shows what needs you first. **My work** covers campaigns you own; **All work** covers the whole team. Members start on My work. Change a campaign's owner in its Details tab.
 - **Inbox** holds every reply. A clear "yes" continues the workflow and a clear "no" stops it. Anything unclear waits for you.
 - Someone who said yes but didn't finish within two days is handed to you, so nobody is forgotten.
 - After you answer someone, choose **Resume** to let the workflow carry on, or mark them completed or stopped.

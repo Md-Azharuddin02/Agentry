@@ -261,7 +261,7 @@
 .funnel dd strong {
   font: var(--type-section);
 }
-.funnel svg {
+.funnel-body svg {
   flex: 0 1 104px;
   width: 100%;
   height: 104px;

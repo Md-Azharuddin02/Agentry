@@ -22,11 +22,13 @@ function summary(c: CampaignRow) {
 
 interface CampaignProgressProps {
   campaigns?: CampaignRow[];
+  /** Only the signed-in user's own campaigns are listed. */
+  mine: boolean;
   error?: string;
   onRetry: () => void;
 }
 
-export default function CampaignProgress({ campaigns, error, onRetry }: CampaignProgressProps) {
+export default function CampaignProgress({ campaigns, mine, error, onRetry }: CampaignProgressProps) {
   return (
     <section className="panel list-panel" aria-labelledby="campaigns">
       <div className="panel-head">
@@ -46,8 +48,12 @@ export default function CampaignProgress({ campaigns, error, onRetry }: Campaign
       ) : campaigns.length === 0 ? (
         <EmptyState
           icon={Megaphone}
-          title="No campaigns yet"
-          description="Create your first campaign to start contacting streamers."
+          title={mine ? 'No campaigns of your own yet' : 'No campaigns yet'}
+          description={
+            mine
+              ? "Campaigns you create or are made the owner of show up here. Choose All work to see the team's."
+              : 'Create your first campaign to start contacting streamers.'
+          }
         />
       ) : (
         <ul className="rows campaign-rows">

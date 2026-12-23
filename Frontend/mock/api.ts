@@ -183,18 +183,22 @@ export function createMockApi() {
       ? { discord_id: value, discord_handle: null }
       : { discord_id: null, discord_handle: value.replace(/^@/, '') || null };
 
-  const dashboard = (days: number): Dashboard => {
+  const dashboard = (days: number, mine: boolean): Dashboard => {
+    const campaigns = db.campaigns.filter((c) => !mine || c.owner_id === currentUser().id);
+    const enrollments = db.enrollments.filter((e) => campaigns.some((c) => c.id === e.campaign_id));
+    const ids = new Set<number | null>(enrollments.map((e) => e.id));
+    const messages = db.messages.filter((m) => !mine || ids.has(m.enrollment_id));
     const localDay = (at: string | number) =>
       new Date(at).toLocaleDateString('sv', { timeZone: db.organization.timezone });
     const range = Array.from({ length: days }, (_, i) => localDay(Date.now() - (days - 1 - i) * 86_400_000));
     const inRange = (at: string) => localDay(at) >= (range[0] ?? '');
-    const sent = db.messages.filter((m) => m.direction === 'out' && m.status === 'sent');
-    const replies = db.messages.filter((m) => m.direction === 'in');
-    const goals = db.enrollments.filter((e) => e.status === 'completed');
-    const started = db.enrollments.filter((e) => sent.some((m) => m.enrollment_id === e.id));
+    const sent = messages.filter((m) => m.direction === 'out' && m.status === 'sent');
+    const replies = messages.filter((m) => m.direction === 'in');
+    const goals = enrollments.filter((e) => e.status === 'completed');
+    const started = enrollments.filter((e) => sent.some((m) => m.enrollment_id === e.id));
     const reached = [...new Set(sent.filter((m) => inRange(m.created_at)).map((m) => m.streamer_id))];
     return {
-      active_campaigns: db.campaigns.filter((c) => c.status === 'active').length,
+      active_campaigns: campaigns.filter((c) => c.status === 'active').length,
       daily: range.map((day) => ({
         day,
         sent: sent.filter((m) => localDay(m.created_at) === day).length,
@@ -208,7 +212,7 @@ export function createMockApi() {
       },
       pending: started.filter((e) => e.status === 'active' && !replies.some((m) => m.enrollment_id === e.id)).length,
       started: started.length,
-      failures: db.enrollments
+      failures: enrollments
         .filter((e) => e.status === 'failed')
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         .map((e) => ({
@@ -404,7 +408,7 @@ export function createMockApi() {
       },
       ai: { enabled: true, reads_replies: true },
     }),
-    'GET /dashboard': (_id, _body, query) => dashboard(Number(query.get('days')) || 7),
+    'GET /dashboard': (_id, _body, query) => dashboard(Number(query.get('days')) || 7, query.has('mine')),
 
     'GET /campaigns': () => db.campaigns.toSorted(newest).map(campaignRow),
     'POST /campaigns': (_id, body: CreateCampaignInput) => {
@@ -649,6 +653,11 @@ export function createMockApi() {
     'GET /inbox': (_id, _body, query): InboxItem[] =>
       db.messages
         .filter((m) => m.direction === 'in' && (query.get('all') || !m.handled))
+        .filter((m) => {
+          const e = db.enrollments.find((row) => row.id === m.enrollment_id);
+          const c = db.campaigns.find((row) => row.id === e?.campaign_id);
+          return !query.has('mine') || c?.owner_id === currentUser().id;
+        })
         .sort(newest)
         .slice(0, 200)
         .map((m) => {

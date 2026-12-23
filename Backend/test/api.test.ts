@@ -197,6 +197,22 @@ test('campaign, workflow, import and profile, end to end', async () => {
     'older messages are left out',
   );
   assert.equal((await admin('GET', '/dashboard?days=9999')).body.daily.length, 7, 'only offered ranges are used');
+
+  const mine = async (as: typeof admin) => [
+    (await as('GET', '/dashboard?mine=1')).body,
+    (await as('GET', '/inbox?mine=1')).body.length,
+  ];
+  const all = (await member('GET', '/dashboard')).body;
+  assert.deepEqual(all, board, 'members can still see all work');
+  assert.deepEqual(await mine(admin), [board, 1], 'the owner sees the campaign as their own work');
+  const [none, noReplies] = await mine(member);
+  assert.deepEqual(none.funnel, { contacted: 0, replied: 0, converted: 0 });
+  assert.deepEqual([none.started, noReplies], [0, 0]);
+  assert.deepEqual(none.daily[6], { day, sent: 0, replies: 0, conversions: 0 });
+  await admin('PATCH', at, { owner_id: (await member('GET', '/auth/me')).body.id });
+  assert.deepEqual(await mine(member), [board, 1], 'a handed-over campaign moves to its new owner');
+  assert.equal((await mine(admin))[0].started, 0);
+
   assert.equal((await admin('POST', `${at}/draft`, { description: 'x' })).status, 503);
 });
 
