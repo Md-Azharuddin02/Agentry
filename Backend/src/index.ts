@@ -14,6 +14,12 @@ await startChannels(handleInbound);
 const server = createApp().listen(env.PORT, () => console.log(`agentry api listening on :${env.PORT}`));
 const engine = env.ENGINE === 'on' ? startEngine() : undefined;
 
+// Render's free plan stops a server nobody has called for 15 minutes, and outreach would stop with it.
+if (engine && env.KEEP_AWAKE && env.RENDER_EXTERNAL_URL) {
+  const health = new URL('/health', env.RENDER_EXTERNAL_URL);
+  setInterval(() => fetch(health).catch((e) => console.error('keeping awake failed', e)), 10 * 60_000).unref();
+}
+
 // Render sends SIGTERM on deploy: stop taking work, let in-flight requests finish, close the pool.
 async function shutdown(signal: string) {
   console.log(`${signal} received, shutting down`);

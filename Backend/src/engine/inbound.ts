@@ -14,6 +14,8 @@ export async function handleInbound(msg: InboundMessage): Promise<void> {
     msg.channel === 'email' ? [msg.email?.toLowerCase()] : [msg.discordId, msg.discordHandle],
   );
   if (!streamer) return;
+  // Our own email, when the mailbox belongs to someone we wrote to.
+  if (await one("SELECT 1 FROM messages WHERE direction = 'out' AND external_id = $1", [msg.externalId])) return;
   if (msg.discordId)
     await pool.query('UPDATE streamers SET discord_id = $2 WHERE id = $1', [streamer.id, msg.discordId]);
 
@@ -21,11 +23,11 @@ export async function handleInbound(msg: InboundMessage): Promise<void> {
   const e = await one<{ id: number; status: EnrollmentStatus; step_id: string | null; sequence: Sequence }>(
     `SELECT e.id, e.status, e.step_id, c.sequence FROM enrollments e JOIN campaigns c ON c.id = e.campaign_id
      WHERE e.streamer_id = $1
-     ORDER BY EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND external_id = $2) DESC,
+     ORDER BY EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND external_id = ANY($2)) DESC,
        e.status IN ('active', 'needs_human') DESC,
        (SELECT max(created_at) FROM messages WHERE enrollment_id = e.id AND direction = 'out') DESC NULLS LAST, e.id DESC
      LIMIT 1`,
-    [streamer.id, msg.inReplyTo ?? null],
+    [streamer.id, [msg.inReplyTo, ...(msg.references ?? [])].filter(Boolean)],
   );
   // Postgres can't store the NUL character.
   const clean = (text: string) => text.replaceAll('\0', '');

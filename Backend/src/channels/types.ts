@@ -27,6 +27,8 @@ export interface InboundMessage {
   discordHandle?: string;
   subject?: string;
   inReplyTo?: string | null;
+  /** Every message id in the email's conversation. */
+  references?: string[];
   /** The sender's mail program marked it as an automatic reply. */
   automatic?: boolean;
 }

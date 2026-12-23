@@ -204,7 +204,7 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
    - **message** → render template → reserve the send row (`INSERT … ON CONFLICT DO NOTHING` on the unique index) → if already `sent`, just advance → else send via the channel → mark `sent` + store external id → advance.
    - **wait** (woken) → advance.
    - **branch** → read `last_intent` (null = no reply), clear it, advance along the route.
-   - **stop / end** → `ended`, or `completed` when the goal was reached on the way.
+   - **stop / end** → `completed` when the goal was reached on the way, `needs_human` when the last thing they told us was a yes and two days have passed since our last message, else `ended`.
    - Channel not connected, or the daily email limit reached → wait and try again; this uses up no retries.
 3. _Advance_ = set `step_id`; if the new step is a wait, `next_run_at = now + days`, else `now` (the loop drains immediately).
 
@@ -225,7 +225,7 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
 
 ### 6.3 Goal webhook (Cal.com, Tally, Zapier, anything)
 
-`POST /hooks/goal/{campaign_token}` with any JSON. The server walks the payload, collects every string, and completes enrollments in that campaign whose streamer email or Discord id appears. This works with Cal.com's `payload.attendees[].email` and any form tool without per-vendor code. The token is the credential.
+`POST /hooks/goal/{campaign_token}` with any JSON. The server walks the payload, collects every string, and completes enrollments in that campaign whose streamer email or Discord id appears, or whose Discord username is the answer to a question about Discord. Cal.com links in automated messages also carry the streamer's own token (`metadata[agentry]`), which comes back with the booking, so it is matched whatever email they book with. This works with Cal.com's `payload.attendees[].email` and any form tool without per-vendor code. The token is the credential.
 
 ### 6.4 Describe-it
 
@@ -238,7 +238,7 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 - **No double sends:** unique `(enrollment_id, step_id)` for automated sends; retries reuse the reserved row. Residual window: a crash _between_ the provider accepting the message and the row being marked `sent` re-sends once on restart (at-least-once in that gap; documented, acceptable).
 - **No lost streamers:** claims expire after 5 min, so a crashed tick is picked up again. Plans are finite and every terminal state is visible on the scoreboard.
 - **Retries:** transient send failures back off 1 → 5 → 30 min. Permanent failures (no address, Discord DMs closed / not in server) skip the step with a visible note and the plan continues — e.g. falls through to the email step.
-- **Inbound durability:** each email is stored once, by its Message-ID, and the mailbox position moves on only after that. After a restart the last 7 days are read again. Nothing in the mailbox is changed, and mail from people who aren't streamers is never downloaded. Discord messages sent while the server is down are missed.
+- **Inbound durability:** each email is stored once, by its Message-ID, and the mailbox position moves on only after that. After a restart the last 7 days are read again. Nothing in the mailbox is changed, and mail from people who aren't streamers is never downloaded. Discord doesn't deliver what was sent while the bot was offline, so on connecting it reads the last week of each conversation; automated Discord messages wait until that is done.
 - Engine errors on one enrollment set it to `failed` with the reason; others continue.
 
 ### 7.2 Channel constraints (important for expectations)
@@ -276,18 +276,18 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 
 ## 8. Trade-offs
 
-| Decision       | Chosen                                                              | Alternative                           | Why / when to revisit                                                                                                                         |
-| -------------- | ------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Job queue      | Postgres `SKIP LOCKED`                                              | Redis + BullMQ                        | One store; tiny volume. Revisit >~1M sends/month or multiple workers                                                                          |
-| Plan storage   | JSON on campaign                                                    | Normalised step tables                | Builder and AI read/write one document; validation in code                                                                                    |
-| Plan shape     | Ordered list, forward-only jumps                                    | Free graph with loops                 | Non-technical users; guarantees termination; enables per-step idempotency                                                                     |
-| Goal detection | Generic webhook + AI + manual                                       | Per-vendor integrations               | Goal kind varies; any tool can post a webhook                                                                                                 |
-| Email          | Mailjet SMTP + IMAP reply box                                       | Postmark/Resend with inbound webhooks | Free tier; replies also visible in a real mailbox. Revisit for deliverability/volume                                                          |
-| Discord        | Official bot                                                        | User-account automation               | ToS-compliant; requires shared server                                                                                                         |
-| Frontend ↔ API | Same-origin via Pages Function                                      | Direct cross-origin with CORS         | First-party cookies (Safari ITP), no CORS, one URL for webhooks                                                                               |
-| Auth           | Email/password + DB sessions                                        | OAuth / SSO                           | No external dependency; add Google SSO later                                                                                                  |
-| Migrations     | Idempotent schema on boot                                           | Migration tool                        | Fine until the first `ALTER`; adopt numbered migrations then                                                                                  |
-| Hosting        | Render free + Cloudflare Worker cron hitting `/health` every 10 min | Render paid always-on                 | Demo must be free; free instances sleep after 15 min idle, which would pause chasing, so the cron keeps it awake. Move to paid for production |
+| Decision       | Chosen                                                                                  | Alternative                           | Why / when to revisit                                                                                                                                  |
+| -------------- | --------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Job queue      | Postgres `SKIP LOCKED`                                                                  | Redis + BullMQ                        | One store; tiny volume. Revisit >~1M sends/month or multiple workers                                                                                   |
+| Plan storage   | JSON on campaign                                                                        | Normalised step tables                | Builder and AI read/write one document; validation in code                                                                                             |
+| Plan shape     | Ordered list, forward-only jumps                                                        | Free graph with loops                 | Non-technical users; guarantees termination; enables per-step idempotency                                                                              |
+| Goal detection | Generic webhook + AI + manual                                                           | Per-vendor integrations               | Goal kind varies; any tool can post a webhook                                                                                                          |
+| Email          | Mailjet SMTP + IMAP reply box                                                           | Postmark/Resend with inbound webhooks | Free tier; replies also visible in a real mailbox. Revisit for deliverability/volume                                                                   |
+| Discord        | Official bot                                                                            | User-account automation               | ToS-compliant; requires shared server                                                                                                                  |
+| Frontend ↔ API | Same-origin via Pages Function                                                          | Direct cross-origin with CORS         | First-party cookies (Safari ITP), no CORS, one URL for webhooks                                                                                        |
+| Auth           | Email/password + DB sessions                                                            | OAuth / SSO                           | No external dependency; add Google SSO later                                                                                                           |
+| Migrations     | Idempotent schema on boot                                                               | Migration tool                        | Fine until the first `ALTER`; adopt numbered migrations then                                                                                           |
+| Hosting        | Render free; with `KEEP_AWAKE=true` the API calls its own public `/health` every 10 min | Render paid always-on                 | Demo must be free; free instances sleep after 15 min idle, which would pause chasing, so the server can keep itself awake. Move to paid for production |
 
 ### What to revisit as it grows
 
@@ -305,5 +305,5 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 | Mailjet 200/day limit                        | Large campaigns take several days to send first wave | Engine queues; show "sending paused until tomorrow" state; upgrade plan                         |
 | Emails land in spam                          | Low reply rate                                       | Verified domain, SPF/DKIM/DMARC, plain-text, low volume ramp                                    |
 | AI misclassifies a reply                     | Wrong branch / wrongly stopped                       | Conservative prompt; questions & low confidence go to a human; every action reversible (Resume) |
-| Render free tier sleeping / monthly hour cap | Chasing pauses                                       | Keep-alive Worker cron; check Render free hours; paid instance for production                   |
+| Render free tier sleeping / monthly hour cap | Chasing pauses                                       | `KEEP_AWAKE=true`; check Render and Neon free hours; paid instance for production               |
 | Webhook token leaked                         | Someone marks streamers done                         | Token per campaign; rotate in settings (planned)                                                |

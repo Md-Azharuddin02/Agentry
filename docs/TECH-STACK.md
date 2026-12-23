@@ -160,7 +160,7 @@ The API is deployed as a Docker image from the `render.yaml` blueprint, which gi
 
 **Free-plan limits and how they're handled:**
 
-- **Sleeping:** a free instance sleeps after 15 minutes without traffic, and a sleeping instance can't send scheduled follow-ups. A free Cloudflare Worker cron (`Infra/keepalive/`) pings `/health` every 10 minutes to keep it awake.
+- **Sleeping:** a free instance sleeps after 15 minutes without traffic, and a sleeping instance can't send scheduled follow-ups. A free Cloudflare Worker cron (`Infra/keepalive/`) pings `/health` every 10 minutes to keep it awake; setting `KEEP_AWAKE=true` on the API does the same without the Worker.
 - **Monthly hours:** Render's free plan has a monthly cap on instance hours. Check Render's current free allowance before a long demo, because an always-on instance may come close to it.
 - **Slow first start:** expect a short cold start after a deploy.
 

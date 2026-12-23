@@ -9,6 +9,23 @@ function strings(value: unknown): string[] {
   return value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
 }
 
+/**
+ * Answers to a question about Discord: `{ discord: 'ana' }` or `{ label: 'Discord username', value: 'ana' }`.
+ * Only those, as a username can be the same word as someone else's first name.
+ */
+function discordNames(value: unknown): string[] {
+  if (!value || typeof value !== 'object') return [];
+  const entries = Object.entries(value);
+  const asked = !Array.isArray(value) && entries.some(([, v]) => typeof v === 'string' && /discord/i.test(v));
+  return entries.flatMap(([key, v]) =>
+    typeof v === 'string'
+      ? asked || /discord/i.test(key)
+        ? [v.trim().toLowerCase().replace(/^@/, '')]
+        : []
+      : discordNames(v),
+  );
+}
+
 const page = (title: string, body: string) => `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title>
 <body style="font:16px/1.5 system-ui,sans-serif;margin:0;padding:15vh 1rem;background:#f6f7f5;color:#20242b">
@@ -24,12 +41,15 @@ export const webhooksRoutes = Router()
     if (!campaign) throw new AppError('NOT_FOUND', 'Unknown webhook');
     // Cal.com can send these to the same address; they aren't bookings.
     const cancelled = /CANCELLED|REJECTED/.test(String(req.body?.triggerEvent ?? ''));
+    const found = [...new Set(strings(req.body))];
+    const handles = discordNames(req.body);
     const matches = cancelled
       ? []
       : await many<{ id: number }>(
           `SELECT e.id FROM enrollments e JOIN streamers s ON s.id = e.streamer_id
-           WHERE e.campaign_id = $1 AND (s.email = ANY($2) OR s.discord_id = ANY($2))`,
-          [campaign.id, [...new Set(strings(req.body))]],
+           WHERE e.campaign_id = $1 AND (s.email = ANY($2) OR s.discord_id = ANY($2)
+             OR s.unsubscribe_token::text = ANY($2) OR lower(s.discord_handle) = ANY($3))`,
+          [campaign.id, found, handles],
         );
     const source = typeof req.query.source === 'string' ? req.query.source.slice(0, 40) : '';
     for (const { id } of matches) await reachGoal(id, `Goal reached: confirmed by ${source || 'your booking tool'}`);

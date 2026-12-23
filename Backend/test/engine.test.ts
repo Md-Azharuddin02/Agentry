@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Sequence, Step } from '@agentry/shared';
+import { catchUp } from '../src/channels/discord.js';
 import type { TeamMail } from '../src/channels/template.js';
 import { PermanentSendError, SendError } from '../src/channels/types.js';
 import { many, one, pool } from '../src/db/pool.js';
 import { handleInbound } from '../src/engine/inbound.js';
-import { tick } from '../src/engine/index.js';
+import { personalLink, tick } from '../src/engine/index.js';
 import { notifyTeam } from '../src/engine/notify.js';
 import { base, type Client, plan, signIn, start, stop, stubChannel } from './helpers.js';
 
@@ -90,7 +91,7 @@ test('a clear yes ends the wait and takes the interested path', async () => {
   await reply('Yes, sounds great!');
   await drain();
   assert.equal(discord.sent[0]?.body, 'Book: https://cal.test/intro');
-  assert.equal((await row())?.status, 'ended');
+  assert.equal((await row())?.status, 'active', 'they get two days to book');
 });
 
 test('no stops outreach, a question goes to a person, an auto-reply changes nothing', async () => {
@@ -253,6 +254,103 @@ test('a booking completes the streamer; cancellations and unknown addresses do n
   await webhook(c.webhook_token, booking);
   assert.equal((await row())?.status, 'completed');
   assert.equal((await events()).filter((t) => t === 'Goal reached: confirmed by cal.com').length, 1);
+});
+
+test('bookings and forms find people we only know on Discord', async () => {
+  const c = await launch(plan, [
+    { name: 'Ana', email: '', discord: 'anaplays' },
+    { name: 'Bo', email: '', discord: 'alex' },
+  ] as never);
+  const send = async (body: unknown) => (await (await webhook(c.webhook_token, body)).json()).matched;
+  assert.equal(await send({ first_name: 'Alex', source: 'YouTube' }), 0, 'a first name is not a username');
+  assert.equal(
+    await send({
+      data: {
+        fields: [
+          { label: 'Discord username', value: '@AnaPlays' },
+          { label: 'Name', value: 'Alex' },
+        ],
+      },
+    }),
+    1,
+  );
+  const { token } = (await one<{ token: string }>('SELECT unsubscribe_token AS token FROM streamers WHERE id = 2')) ?? {
+    token: '',
+  };
+  const link = new URL(personalLink('https://cal.com/agency/intro?month=1', token));
+  assert.equal(link.searchParams.get('metadata[agentry]'), token);
+  assert.equal(link.searchParams.get('month'), '1');
+  assert.equal(personalLink('https://tally.so/r/x', token), 'https://tally.so/r/x');
+  assert.equal(await send({ triggerEvent: 'BOOKING_CREATED', payload: { metadata: { agentry: token } } }), 1);
+  assert.equal((await row(2))?.status, 'completed');
+});
+
+test('someone who said yes but never finished goes to a person', async () => {
+  await launch(
+    steps(mail('a', 'w'), { id: 'w', type: 'wait', days: 1, next: 'b' }, mail('b', 'w2'), {
+      id: 'w2',
+      type: 'wait',
+      days: 1,
+      next: 'end',
+    }),
+  );
+  await drain();
+  await reply('yes');
+  await drain();
+  await wake();
+  await drain();
+  assert.equal((await row())?.status, 'active', 'they get two days first');
+  await pool.query("UPDATE messages SET created_at = created_at - interval '2 days'");
+  await wake();
+  await drain();
+  assert.equal((await row())?.status, 'needs_human');
+  assert.ok((await events()).includes("They said yes, but haven't finished: follow up by hand"));
+});
+
+test('Discord replies sent while the bot was offline are read once', async () => {
+  await launch(
+    steps(
+      { id: 'a', type: 'message', channel: 'discord', body: 'hi', next: 'w' },
+      { id: 'w', type: 'wait', days: 2, next: 'end' },
+    ),
+  );
+  await drain();
+  await pool.query("UPDATE streamers SET discord_id = '77'");
+  const from = (id: string, content: string, at: number, bot = false) =>
+    ({ id, content, author: { id: '77', username: 'anaplays', bot }, reference: null, createdTimestamp: at }) as never;
+  const now = Date.now();
+  const read = async () => [
+    from('3', 'no thanks', now + 2000),
+    from('2', 'hi', now + 1000, true),
+    from('1', 'long before we wrote', now - 86_400_000),
+  ];
+  await catchUp(read, handleInbound);
+  await catchUp(read, handleInbound);
+  const stored = await many<{ body: string }>("SELECT body FROM messages WHERE direction = 'in'");
+  assert.deepEqual(
+    stored.map((m) => m.body),
+    ['no thanks'],
+  );
+  assert.equal((await row())?.status, 'stopped');
+});
+
+test('a reply goes to the campaign it answers, even when the provider replaced our message id', async () => {
+  await launch();
+  await drain();
+  const first = await one<{ external_id: string }>("SELECT external_id FROM messages WHERE direction = 'out'");
+  await launch();
+  await drain();
+  await reply('no thanks', { inReplyTo: '<new@mailjet>', references: [first?.external_id, '<new@mailjet>'] });
+  assert.equal((await row(1))?.status, 'stopped');
+  assert.equal((await row(2))?.status, 'active');
+});
+
+test('our own email landing in the mailbox is not a reply', async () => {
+  await launch();
+  await drain();
+  const sent = await one<{ external_id: string }>("SELECT external_id FROM messages WHERE direction = 'out'");
+  await reply('yes', { externalId: sent?.external_id });
+  assert.equal(await one("SELECT 1 FROM messages WHERE direction = 'in'"), undefined);
 });
 
 test('a booking jumps to the "booking or form" step and skips the chasing before it', async () => {

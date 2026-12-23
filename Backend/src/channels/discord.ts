@@ -6,12 +6,13 @@ import {
   DiscordjsErrorCodes,
   Events,
   GatewayIntentBits,
+  type Message,
   Partials,
 } from 'discord.js';
 import { env } from '../config/env.js';
-import { pool } from '../db/pool.js';
+import { many, pool } from '../db/pool.js';
 import { checkRecipient } from './recipients.js';
-import { type ChannelAdapter, PermanentSendError, type Recipient, SendError } from './types.js';
+import { type ChannelAdapter, type InboundMessage, PermanentSendError, type Recipient, SendError } from './types.js';
 
 /** Discord limits bots that message many people quickly. */
 const GAP_MS = 1_500;
@@ -30,6 +31,47 @@ export function readDiscordError(e: { code?: number | string; message: string })
   return reason ? new PermanentSendError(reason, detail) : new SendError("Discord didn't accept it", detail);
 }
 
+type DirectMessage = Pick<Message, 'id' | 'content' | 'author' | 'reference' | 'createdTimestamp'>;
+
+const toInbound = (m: DirectMessage): InboundMessage => ({
+  channel: 'discord',
+  body: m.content || '(sent an attachment or sticker)',
+  externalId: m.id,
+  discordId: m.author.id,
+  discordHandle: m.author.username,
+  inReplyTo: m.reference?.messageId ?? null,
+});
+
+/**
+ * Discord doesn't deliver what was sent while the bot was offline, so the last week is read from each conversation.
+ * `read` returns the latest messages with one person.
+ */
+export async function catchUp(
+  read: (discordId: string) => Promise<DirectMessage[]>,
+  onInbound: (msg: InboundMessage) => Promise<void>,
+): Promise<void> {
+  const people = await many<{ discord_id: string; since: Date }>(
+    `SELECT s.discord_id, greatest(min(m.created_at), now() - interval '7 days') AS since
+     FROM messages m JOIN streamers s ON s.id = m.streamer_id
+     WHERE m.channel = 'discord' AND m.direction = 'out' AND m.status = 'sent' AND s.discord_id IS NOT NULL
+     GROUP BY s.discord_id HAVING max(m.created_at) > now() - interval '30 days'`,
+  );
+  for (const { discord_id, since } of people) {
+    try {
+      const theirs = (await read(discord_id)).filter((m) => !m.author.bot && m.createdTimestamp > since.getTime());
+      const stored = await many<{ external_id: string }>(
+        "SELECT external_id FROM messages WHERE channel = 'discord' AND external_id = ANY($1)",
+        [theirs.map((m) => m.id)],
+      );
+      const known = new Set(stored.map((m) => m.external_id));
+      const missed = theirs.filter((m) => !known.has(m.id)).sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+      for (const m of missed) await onInbound(toInbound(m));
+    } catch (e) {
+      console.error('reading missed Discord replies failed', e instanceof Error ? e.message : e);
+    }
+  }
+}
+
 export function createDiscord(): ChannelAdapter {
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.DirectMessages],
@@ -40,6 +82,7 @@ export function createDiscord(): ChannelAdapter {
   let error: string | null = null;
   let timer: NodeJS.Timeout | undefined;
   let nextSend = 0;
+  let caughtUp = false;
 
   const signIn = async () => {
     try {
@@ -76,21 +119,22 @@ export function createDiscord(): ChannelAdapter {
 
   return {
     get status() {
-      return { enabled: true, connected: client.isReady(), error };
+      return { enabled: true, connected: client.isReady() && caughtUp, error };
     },
     async start(onInbound) {
       client.on(Events.Error, (e) => console.error('discord', e.message));
       client.on(Events.MessageCreate, (m) => {
         if (m.guildId || m.author.bot) return;
-        const body = m.content || '(sent an attachment or sticker)';
-        onInbound({
-          channel: 'discord',
-          body,
-          externalId: m.id,
-          discordId: m.author.id,
-          discordHandle: m.author.username,
-          inReplyTo: m.reference?.messageId ?? null,
-        }).catch((e) => console.error('storing a Discord reply failed', e));
+        onInbound(toInbound(m)).catch((e) => console.error('storing a Discord reply failed', e));
+      });
+      // On every new session. Automated messages wait for it, so nobody is chased after a "no" we haven't read yet.
+      client.on(Events.ShardReady, async () => {
+        caughtUp = false;
+        const read = async (id: string) => [
+          ...(await (await client.users.createDM(id)).messages.fetch({ limit: 100 })).values(),
+        ];
+        await catchUp(read, onInbound).catch((e) => console.error('reading missed Discord replies failed', e));
+        caughtUp = true;
       });
       // Not awaited: a slow Discord must not hold up the API.
       void signIn();

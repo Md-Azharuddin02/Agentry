@@ -24,6 +24,10 @@ const Env = z
     ENGINE: z.enum(['on', 'off']).default('on'),
     // Set by Render on every deploy; CI waits for /health to report the commit it just shipped.
     RENDER_GIT_COMMIT: z.string().default('dev'),
+    /** This API's public address, also set by Render. */
+    RENDER_EXTERNAL_URL: optional,
+    /** Stops Render's free plan putting the server to sleep. All month long this needs more than Neon's free hours. */
+    KEEP_AWAKE: z.stringbool().default(false),
 
     /** Where the app is opened. Unsubscribe links and notification emails point here. */
     PUBLIC_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().default('http://localhost:5173')),
@@ -48,12 +52,13 @@ const Env = z
     SMTP_PASS: optional,
     EMAIL_FROM_NAME: z.string().default('Agentry'),
     EMAIL_FROM_ADDRESS: optional,
+    /** Where replies go; the mailbox below when empty. */
     EMAIL_REPLY_TO: optional,
     /** Shown at the bottom of emails to streamers; many countries require it in marketing email. */
     EMAIL_POSTAL_ADDRESS: optional,
     EMAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(180),
 
-    IMAP_HOST: optional,
+    IMAP_HOST: z.preprocess((v) => (v === '' ? undefined : v), z.string().default('imap.gmail.com')),
     IMAP_PORT: z.coerce.number().int().default(993),
     IMAP_USER: optional,
     IMAP_PASS: optional,
@@ -80,7 +85,7 @@ export const env = load();
 export const features = {
   discord: Boolean(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID),
   emailOut: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS && env.EMAIL_FROM_ADDRESS),
-  emailIn: Boolean(env.IMAP_HOST && env.IMAP_USER && env.IMAP_PASS),
+  emailIn: Boolean(env.IMAP_USER && env.IMAP_PASS),
   ai: Boolean(env.GEMINI_API_KEY),
   aiReplies: Boolean(env.GEMINI_API_KEY && env.AI_READ_REPLIES),
 };

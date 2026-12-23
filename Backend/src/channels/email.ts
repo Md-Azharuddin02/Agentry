@@ -90,7 +90,7 @@ export function createEmail(): ChannelAdapter {
         await transport.sendMail({
           from,
           to: { name: to.name, address: to.email },
-          replyTo: env.EMAIL_REPLY_TO,
+          replyTo: env.EMAIL_REPLY_TO ?? env.IMAP_USER,
           subject,
           text: unsubscribeUrl
             ? `${body}\n\n--\n${[from.name, address].filter(Boolean).join('\n')}\nDon't want these emails? Unsubscribe: ${unsubscribeUrl}`
@@ -98,7 +98,8 @@ export function createEmail(): ChannelAdapter {
           html: streamerHtml({ agency: from.name, address, subject: subject ?? '', body, unsubscribeUrl }),
           messageId,
           inReplyTo,
-          references: inReplyTo,
+          // Mailjet replaces the Message-ID. References survive and come back in replies, so ours goes there too.
+          references: [inReplyTo, messageId].filter((id) => id !== undefined),
           headers: unsubscribeUrl
             ? { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
             : undefined,
