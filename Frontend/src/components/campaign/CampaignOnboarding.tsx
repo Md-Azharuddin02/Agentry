@@ -12,6 +12,7 @@ import Input, { Textarea } from '../ui/Input';
 import LoadState from '../ui/LoadState';
 import Modal from '../ui/Modal';
 import Select from '../ui/Select';
+import UnsavedChanges from '../ui/UnsavedChanges';
 
 interface QuestionDialogProps {
   field: FormField;
@@ -248,6 +249,7 @@ function SetupForm({ campaignId, saved }: { campaignId: number; saved: Onboardin
 
   return (
     <>
+      <UnsavedChanges when={changed} />
       <form className="split" onSubmit={submit} noValidate>
         <div className="stack">
           <section className="panel">

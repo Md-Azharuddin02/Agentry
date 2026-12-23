@@ -14,9 +14,8 @@ function summary(step: Step): string {
     case 'condition':
       return `${checks[step.check]}?`;
     case 'update_status':
-      return stepName(step);
     case 'wait':
-      return `${stepName(step)}, or until they reply`;
+      return stepName(step);
     default:
       return kindOf(step).hint;
   }

@@ -202,6 +202,8 @@ export interface Comment {
 
 export interface StreamerDetail extends Contact {
   notes: string;
+  /** Set when they unsubscribed: they can't be emailed any more, not even by hand. */
+  unsubscribed_at: string | null;
   created_at: string;
   /** Latest activity first. */
   participations: Participation[];
@@ -258,6 +260,12 @@ export interface WorkflowDetail extends WorkflowRow {
   /** Streamers part-way through the published version. */
   in_progress: number;
   draft: Sequence;
+}
+
+/** Body of PUT /campaigns/:id/workflow. */
+export interface WorkflowInput extends Sequence {
+  /** From the version these changes started from: refused when someone saved since. Left out, it replaces anything. */
+  edited_at?: string | null;
 }
 
 /** One streamer's run through a campaign's workflow. */

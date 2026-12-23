@@ -48,7 +48,7 @@ Give the steps the ids s1, s2, s3 and so on. "next", "yes", "no" and every route
 Never lead back to an earlier step. Every step except the first must be led to by another. Use 20 steps at most.
 Steps:
 - message: sends a Discord message (under ${DISCORD_MAX} characters) or an email with a subject.
-- wait: pauses for a number of days, from 0.01 to 60. A reply ends the wait early.
+- wait: pauses for a number of days, from 0.01 to 60. A reply ends it early when a branch or a check for a reply comes next.
 - branch: goes by their latest reply. Put a wait before it, so they have time to answer.
 - condition: checks whether they replied, have a Discord name or an email address, or submitted the onboarding form.
 - check_goal: checks whether they completed the campaign's booking or form.

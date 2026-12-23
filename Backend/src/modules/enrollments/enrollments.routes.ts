@@ -82,12 +82,14 @@ export const enrollmentsRoutes = Router()
     const started = Date.now();
     const id = idParam(req, 'Streamer');
     const { channel, body, subject } = parseBody(Reply, req.body);
-    const to = await one<Recipient>(
-      `SELECT s.id, s.name, s.email, s.discord_id, s.discord_handle
+    const to = await one<Recipient & { unsubscribed_at: string | null }>(
+      `SELECT s.id, s.name, s.email, s.discord_id, s.discord_handle, s.unsubscribed_at
        FROM enrollments e JOIN streamers s ON s.id = e.streamer_id WHERE e.id = $1`,
       [id],
     );
     if (!to) throw missing('Streamer');
+    if (channel === 'email' && to.unsubscribed_at)
+      throw new AppError('CONFLICT', `${to.name} unsubscribed, so Agentry can't email them.`);
     const adapter = channels[channel];
     const name = channel === 'email' ? 'email' : 'Discord';
     if (!adapter) throw new AppError('CHANNEL_ERROR', `Couldn't send: ${name} is not set up yet.`);

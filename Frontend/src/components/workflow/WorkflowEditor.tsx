@@ -42,10 +42,16 @@ import { useDraft } from './useDraft';
 import '@xyflow/react/dist/base.css';
 import './workflow.css';
 
-const saveText = { saved: 'All changes saved', unsaved: 'Saving…', saving: 'Saving…', error: 'Not saved' };
+const saveText = {
+  saved: 'All changes saved',
+  unsaved: 'Saving…',
+  saving: 'Saving…',
+  error: 'Not saved',
+  conflict: 'Not saved',
+};
 
 function Editor({ loaded }: { loaded: WorkflowDetail }) {
-  const { detail, draft, edit, undo, canUndo, state, error, save, publish } = useDraft(loaded);
+  const { detail, draft, edit, undo, canUndo, state, error, save, loadTheirs, publish } = useDraft(loaded);
   const flow = useReactFlow();
   const toast = useToast();
   const narrow = useMediaQuery('(max-width: 1023px)');
@@ -267,8 +273,20 @@ function Editor({ loaded }: { loaded: WorkflowDetail }) {
         <div className="editor-error" role="alert">
           <CircleAlert size={16} aria-hidden className="tone-error" />
           <span>Your latest changes aren't saved. {error}</span>
-          <Button size="sm" onClick={save}>
+          <Button size="sm" onClick={() => save()}>
             Try again
+          </Button>
+        </div>
+      )}
+      {state === 'conflict' && (
+        <div className="editor-error" role="alert">
+          <CircleAlert size={16} aria-hidden className="tone-error" />
+          <span>{error} Your latest changes aren't saved.</span>
+          <Button size="sm" onClick={loadTheirs}>
+            Load their version
+          </Button>
+          <Button size="sm" onClick={() => save(true)}>
+            Replace it with mine
           </Button>
         </div>
       )}

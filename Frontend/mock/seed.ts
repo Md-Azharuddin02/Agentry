@@ -44,6 +44,7 @@ export interface StreamerRecord {
   discord_handle: string | null;
   notes: string;
   created_at: string;
+  unsubscribed_at: string | null;
 }
 export interface EnrollmentRecord {
   id: number;
@@ -271,6 +272,7 @@ export function createDb(now = Date.now()): Db {
       discord_handle: i % 9 === 7 ? null : `${first}${last.slice(0, 1)}${HANDLES[i % HANDLES.length]}`.toLowerCase(),
       notes: i % 6 === 0 ? 'Prefers evening calls. Streams Tuesday to Saturday.' : '',
       created_at: ago(900 - i),
+      unsubscribed_at: null,
     });
   }
 

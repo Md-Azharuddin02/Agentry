@@ -1,5 +1,5 @@
 import type { Channel, Check, EnrollmentStatus, OnboardingSetup, Route, Sequence, Step } from '@agentry/shared';
-import { fillVariables, usesVariable } from '@agentry/shared/workflow';
+import { fillVariables, replyEndsWait, usesVariable } from '@agentry/shared/workflow';
 import { channels } from '../channels/index.js';
 import { PermanentSendError, type Recipient, SendError } from '../channels/types.js';
 import { env } from '../config/env.js';
@@ -151,11 +151,18 @@ async function advance(run: Run, target: string | undefined, { forgetReply = fal
     `UPDATE enrollments e SET step_id = $3, attempts = 0, updated_at = now(),
        last_intent = CASE WHEN $5 THEN NULL ELSE last_intent END,
        -- A reply that came in after the last message ends the wait before it starts.
-       next_run_at = CASE WHEN last_intent IS NOT NULL AND NOT $5 AND (
+       next_run_at = CASE WHEN $6 AND last_intent IS NOT NULL AND NOT $5 AND (
            SELECT direction = 'in' FROM messages WHERE enrollment_id = e.id AND status = 'sent' ORDER BY created_at DESC LIMIT 1
          ) THEN now() ELSE now() + make_interval(secs => $4) END
      WHERE id = $1 AND status = 'active' AND step_id = $2`,
-    [run.id, run.step_id, next.id, next.type === 'wait' ? next.days * 86_400 : 0, forgetReply],
+    [
+      run.id,
+      run.step_id,
+      next.id,
+      next.type === 'wait' ? next.days * 86_400 : 0,
+      forgetReply,
+      next.type === 'wait' && replyEndsWait(run.sequence, next),
+    ],
   );
 }
 

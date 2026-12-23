@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { type AddressInfo, createServer } from 'node:net';
 import { after, before, test } from 'node:test';
 import { classifyReply } from '../src/ai/keywords.js';
-import type { ChannelAdapter } from '../src/channels/types.js';
+import { type ChannelAdapter, PermanentSendError } from '../src/channels/types.js';
 
 /** A minimal mail server: keeps what it is sent, and rejects anyone called "gone". */
 const mails: string[] = [];
+let hangUp = false;
 const server = createServer((socket) => {
+  if (hangUp) return socket.destroy();
   let data: string | undefined;
   let buffer = '';
   const say = (line: string) => socket.write(`${line}\r\n`);
@@ -114,6 +116,16 @@ test('rejected addresses and anyone off the test list are not retried', async ()
   await assert.rejects(to('real.streamer@x.test'), /test environment/);
   await assert.rejects(to(null), /no email address/);
   assert.equal(mails.length, count);
+});
+
+test('an unreachable mail server shows as down, but one refused message does not', async () => {
+  const send = (address: string) => email.send({ ...person, email: address }, { subject: 's', body: 'b' });
+  await assert.rejects(send('gone@x.test'));
+  assert.equal(email.status.connected, true);
+  hangUp = true;
+  await assert.rejects(send('ana@x.test'), (e) => !(e instanceof PermanentSendError));
+  hangUp = false;
+  assert.deepEqual([email.status.connected, email.status.error], [false, "Agentry can't reach the email server."]);
 });
 
 test('Discord errors: closed messages are permanent, the rest are retried', async () => {

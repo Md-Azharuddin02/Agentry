@@ -228,3 +228,21 @@ test('ids that cannot exist are not found', async () => {
   for (const id of ['0', 'abc', '99999999999', '424242'])
     assert.equal((await admin('GET', `/campaigns/${id}`)).status, 404, id);
 });
+
+test('two people editing one workflow: the second is told, and nothing is overwritten', async () => {
+  const { id } = (await admin('POST', '/campaigns', { name: 'Shared' })).body;
+  const path = `/campaigns/${id}/workflow`;
+  const mine = { steps: plan.steps.slice(0, 1) };
+  const theirs = { steps: plan.steps.slice(0, 2) };
+  const { edited_at } = (await admin('GET', path)).body;
+  const first = await admin('PUT', path, { ...theirs, edited_at });
+  assert.equal(first.status, 200);
+  const second = await admin('PUT', path, { ...mine, edited_at });
+  assert.deepEqual([second.status, second.body.error.code], [409, 'CONFLICT']);
+  assert.deepEqual((await admin('GET', path)).body.draft, theirs);
+  assert.equal((await admin('PUT', path, { ...theirs, edited_at })).status, 200, 'the same save sent twice is fine');
+  const now = (await admin('GET', path)).body.edited_at;
+  assert.equal((await admin('PUT', path, { ...mine, edited_at: now })).status, 200);
+  assert.equal((await admin('PUT', path, theirs)).status, 200, 'without edited_at it replaces whatever is there');
+  assert.equal((await admin('PUT', '/campaigns/99999/workflow', { ...mine, edited_at: null })).status, 404);
+});

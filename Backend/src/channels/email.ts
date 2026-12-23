@@ -22,6 +22,10 @@ const transport = createTransport({
 const from = { name: env.EMAIL_FROM_NAME, address: env.EMAIL_FROM_ADDRESS ?? '' };
 const address = env.EMAIL_POSTAL_ADDRESS;
 
+const LOGIN_REJECTED = 'The email login was rejected.';
+const UNREACHABLE = "Agentry can't reach the email server.";
+const NO_CONNECTION = ['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'EDNS', 'ETLS'];
+
 interface SmtpError {
   code?: string;
   command?: string;
@@ -57,7 +61,7 @@ export function createEmail(): ChannelAdapter {
     } catch (e) {
       connected = false;
       const smtp = e as SmtpError;
-      error = smtp.code === 'EAUTH' ? 'The email login was rejected.' : "Agentry can't reach the email server.";
+      error = smtp.code === 'EAUTH' ? LOGIN_REJECTED : UNREACHABLE;
       console.error('email check failed', smtp.message);
     }
   };
@@ -105,13 +109,13 @@ export function createEmail(): ChannelAdapter {
             : undefined,
         });
       } catch (e) {
-        const reason = readSmtpError(e as SmtpError);
+        const { code = '' } = e as SmtpError;
         // Everyone else would fail the same way: hold the queue until the next check passes.
-        if ((e as SmtpError).code === 'EAUTH') {
+        if (code === 'EAUTH' || NO_CONNECTION.includes(code)) {
           connected = false;
-          error = 'The email login was rejected.';
+          error = code === 'EAUTH' ? LOGIN_REJECTED : UNREACHABLE;
         }
-        throw reason;
+        throw readSmtpError(e as SmtpError);
       }
       return messageId;
     },

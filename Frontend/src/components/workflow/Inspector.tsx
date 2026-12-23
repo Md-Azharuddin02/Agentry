@@ -95,7 +95,7 @@ function WaitField({ step, set }: { step: Of<'wait'>; set: (next: Step, field: s
       label="Days to wait"
       inputMode="decimal"
       value={text}
-      hint="Use 0.5 for 12 hours. A reply ends the wait early."
+      hint="Use 0.5 for 12 hours. A reply ends the wait early only if the workflow checks their reply next."
       onChange={(e) => {
         setText(e.target.value);
         set({ ...step, days: toDays(e.target.value) }, 'days');

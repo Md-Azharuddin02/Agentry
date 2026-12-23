@@ -130,6 +130,17 @@ export function reachable({ steps }: Sequence, id: string): Set<string> {
   return seen;
 }
 
+/** A reply ends a wait early only when their reply is read next, so a yes never brings a reminder forward. */
+export function replyEndsWait(seq: Sequence, wait: Step & { type: 'wait' }): boolean {
+  const readsReply = (id: string | undefined): boolean => {
+    const step = seq.steps.find((s) => s.id === id);
+    if (step?.type === 'branch') return true;
+    if (step?.type !== 'condition' && step?.type !== 'check_goal') return false;
+    return (step.type === 'condition' && step.check === 'replied') || outputs(step).some((o) => readsReply(o.target));
+  };
+  return readsReply(wait.next);
+}
+
 /** Workflows can't loop: that is what guarantees nobody is messaged forever. */
 export function canConnect(seq: Sequence, from: string, to: string): boolean {
   const target = seq.steps.find((s) => s.id === to);

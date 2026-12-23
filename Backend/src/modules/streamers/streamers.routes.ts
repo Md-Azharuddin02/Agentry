@@ -34,7 +34,7 @@ const CommentBody = z.object({
 async function getStreamer(id: number): Promise<StreamerDetail> {
   const [streamer, participations, messages, events, comments] = await Promise.all([
     one<Omit<StreamerDetail, 'participations' | 'messages' | 'events' | 'comments'>>(
-      'SELECT id, name, email, discord_id, discord_handle, notes, created_at FROM streamers WHERE id = $1',
+      'SELECT id, name, email, discord_id, discord_handle, notes, created_at, unsubscribed_at FROM streamers WHERE id = $1',
       [id],
     ),
     many<Participation>(

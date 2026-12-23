@@ -278,7 +278,7 @@ Sets `active`, runs the chosen step now. 400 `Pick a step to continue from` for 
 }
 ```
 Sends on the channel (emails threaded), records the message with `sent_by`, marks this enrollment's inbound messages handled. Does **not** resume the plan.
-→ `{ ok: true }` · 502 `Couldn't send: <reason>`.
+→ `{ ok: true }` · 409 for an email to someone who unsubscribed · 502 `Couldn't send: <reason>`.
 
 ## Onboarding (team)
 
@@ -383,7 +383,7 @@ Contact fields, `campaigns`, `last_contact_at`, `last_reply_at`, and `status` fr
 
 ### `GET /api/streamers/:id` → `StreamerDetail` · 404
 
-Contact fields and notes, `participations` (one per campaign, latest activity first), `messages`, `events` and team `comments`.
+Contact fields, notes and `unsubscribed_at`, `participations` (one per campaign, latest activity first), `messages`, `events` and team `comments`.
 
 ### `PATCH /api/streamers/:id`
 
@@ -407,7 +407,7 @@ One per campaign: `{ campaign_id, name, campaign_status, steps, channels, publis
 
 ### `PUT /api/campaigns/:id/workflow`
 
-Body: `Sequence`. Saves the draft; unfinished steps are fine. The editor calls it about a second after each change. Last write wins: two people editing the same workflow can overwrite each other.
+Body: `Sequence` plus `edited_at` from the version the changes started from. Saves the draft; unfinished steps are fine. The editor calls it about a second after each change. 409 when someone else saved since. Without `edited_at` it replaces whatever is there.
 
 ### `POST /api/campaigns/:id/workflow/publish` → `WorkflowDetail`
 

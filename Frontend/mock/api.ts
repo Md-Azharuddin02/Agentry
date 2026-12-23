@@ -35,6 +35,7 @@ import type {
   UpdateUserInput,
   User,
   WorkflowDetail,
+  WorkflowInput,
   WorkflowRow,
 } from '@agentry/shared';
 import { checkAnswers, nameProblem, setupProblems, starterSetup } from '@agentry/shared/onboarding';
@@ -450,7 +451,15 @@ export function createMockApi() {
           (handle && s.discord_handle?.toLowerCase() === handle),
       );
       if (!streamer) {
-        streamer = { id: nextId(db.streamers), name, email, ...discord, notes: text(row.notes), created_at: now() };
+        streamer = {
+          id: nextId(db.streamers),
+          name,
+          email,
+          ...discord,
+          notes: text(row.notes),
+          created_at: now(),
+          unsubscribed_at: null,
+        };
         db.streamers.push(streamer);
       }
       const streamerId = streamer.id;
@@ -669,8 +678,10 @@ export function createMockApi() {
 
     'GET /workflows': () => db.campaigns.toSorted(newest).map(workflowRow),
     'GET /campaigns/:id/workflow': (id) => workflow(find(db.campaigns, id, 'Campaign')),
-    'PUT /campaigns/:id/workflow': (id, body: Sequence) => {
+    'PUT /campaigns/:id/workflow': (id, body: WorkflowInput) => {
       const record = find(db.campaigns, id, 'Campaign');
+      if (body.edited_at !== undefined && body.edited_at !== record.edited_at)
+        throw new Failure(409, 'CONFLICT', 'Someone else changed this workflow while you were editing it.');
       if (!Array.isArray(body.steps) || body.steps.length > MAX_STEPS)
         throw invalid(`A workflow can have up to ${MAX_STEPS} steps.`);
       record.draft = { steps: body.steps };

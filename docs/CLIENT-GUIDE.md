@@ -51,7 +51,8 @@ Each streamer gets a private page with your questions. They don't need an accoun
 ## Every day
 
 - **Dashboard** shows what needs you first. **My work** covers campaigns you own; **All work** covers the whole team. Members start on My work. Change a campaign's owner in its Details tab.
-- **Inbox** holds every reply. A clear "yes" continues the workflow and a clear "no" stops it. Anything unclear waits for you.
+- **Inbox** holds every reply. A clear "yes" moves on at once if your workflow checks their reply next; otherwise the wait runs its course. A clear "no" stops it. Anything unclear waits for you.
+- **Someone who unsubscribed** can't be emailed any more, not even by hand. Their profile says so.
 - Someone who said yes but didn't finish within two days is handed to you, so nobody is forgotten.
 - After you answer someone, choose **Resume** to let the workflow carry on, or mark them completed or stopped.
 

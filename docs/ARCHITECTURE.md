@@ -159,16 +159,16 @@ events(id PK, enrollment_id FK, text, created_at)
 
 A plan (called a **workflow** in the UI) is a set of steps stored as JSON on the campaign, each naming the steps it leads to. The editor draws it as a canvas; the AI produces the same structure, so "describe, then tweak" needs no conversion.
 
-| Step            | Fields                                                                                                                                                 | Behaviour                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| `trigger`       | `next`                                                                                                                                                 | Where every streamer starts; exactly one                              |
-| `message`       | `channel` (discord/email), `subject` (email), `body` with `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`, `{{onboarding_link}}`, `next` | Send, then continue                                                   |
-| `wait`          | `days` (fractional allowed), `next`                                                                                                                    | Sleep; **a reply ends the wait early**                                |
-| `branch`        | `routes`: `interested`, `question`, `not_interested`, `no_reply`, `other` → step id                                                                    | Route on the AI's reading of the latest reply since the last branch   |
-| `condition`     | `check`: `replied`, `has_discord`, `has_email`, `form_submitted`, `call_booked`, `documents_done`; `yes`, `no`                                         | Route on a fact about the streamer                                    |
-| `check_goal`    | `yes`, `no`                                                                                                                                            | Route on whether the booking or form has come in                      |
-| `update_status` | `status`: `needs_human`, `completed`, `stopped`; `next` for `needs_human`                                                                              | Set the status. `needs_human` pauses until resumed; the others finish |
-| `stop`          | —                                                                                                                                                      | End the plan                                                          |
+| Step            | Fields                                                                                                                                                 | Behaviour                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `trigger`       | `next`                                                                                                                                                 | Where every streamer starts; exactly one                                       |
+| `message`       | `channel` (discord/email), `subject` (email), `body` with `{{first_name}}`, `{{name}}`, `{{goal_link}}`, `{{campaign}}`, `{{onboarding_link}}`, `next` | Send, then continue                                                            |
+| `wait`          | `days` (fractional allowed), `next`                                                                                                                    | Sleep; **a reply ends the wait early** when it is read before the next message |
+| `branch`        | `routes`: `interested`, `question`, `not_interested`, `no_reply`, `other` → step id                                                                    | Route on the AI's reading of the latest reply since the last branch            |
+| `condition`     | `check`: `replied`, `has_discord`, `has_email`, `form_submitted`, `call_booked`, `documents_done`; `yes`, `no`                                         | Route on a fact about the streamer                                             |
+| `check_goal`    | `yes`, `no`                                                                                                                                            | Route on whether the booking or form has come in                               |
+| `update_status` | `status`: `needs_human`, `completed`, `stopped`; `next` for `needs_human`                                                                              | Set the status. `needs_human` pauses until resumed; the others finish          |
+| `stop`          | —                                                                                                                                                      | End the plan                                                                   |
 
 Rules (checked on publish; drafts may be unfinished). `Shared/src/workflow.ts` implements them for the editor and the server:
 
@@ -205,7 +205,7 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
    - **wait** (woken) → advance.
    - **branch** → read `last_intent` (null = no reply), clear it, advance along the route.
    - **stop / end** → `completed` when the goal was reached on the way, `needs_human` when the last thing they told us was a yes and two days have passed since our last message, else `ended`.
-   - Channel not connected, or the daily email limit reached → wait and try again; this uses up no retries.
+   - Channel not connected, or the daily email limit reached → wait and try again; this uses up no retries. A send that can't reach the mail server marks email as not connected until a check passes.
 3. _Advance_ = set `step_id`; if the new step is a wait, `next_run_at = now + days`, else `now` (the loop drains immediately).
 
 ### 6.2 Inbound reply
@@ -215,13 +215,13 @@ Example (an AI draft) — "Discord first, wait 2 days, then email; if they say y
 3. Match enrollment: by `In-Reply-To` → outbound message, else the streamer's most recently active enrollment.
 4. Classify → `{intent, summary}`; store the message. Keyword rules settle plain answers; Gemini reads the rest when `AI_READ_REPLIES` is on (§7.3).
 5. Apply global rules regardless of plan position:
-   | Intent                 | Effect                                                                                |
-   | ---------------------- | ------------------------------------------------------------------------------------- |
-   | `goal_done`            | → `completed`                                                                         |
-   | `not_interested`       | → `stopped` (never contacted again in this campaign)                                  |
-   | `question`             | → `needs_human` (shows in Inbox; team replies, then resumes)                          |
-   | `out_of_office`        | no change                                                                             |
-   | `interested` / `other` | remember as `last_intent`; if sitting on a wait, end it now so the next branch reacts |
+   | Intent                 | Effect                                                                         |
+   | ---------------------- | ------------------------------------------------------------------------------ |
+   | `goal_done`            | → `completed`                                                                  |
+   | `not_interested`       | → `stopped` (never contacted again in this campaign)                           |
+   | `question`             | → `needs_human` (shows in Inbox; team replies, then resumes)                   |
+   | `out_of_office`        | no change                                                                      |
+   | `interested` / `other` | remember as `last_intent`; end a wait that leads to a branch, so it reacts now |
 
 ### 6.3 Goal webhook (Cal.com, Tally, Zapier, anything)
 
