@@ -13,6 +13,7 @@ import Button from '../components/ui/Button';
 import LoadState from '../components/ui/LoadState';
 import Segmented from '../components/ui/Segmented';
 import { channelName } from '../lib/labels';
+import { useUser } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 
@@ -39,6 +40,10 @@ function ConnectionWarning({ data }: { data?: SystemStatus }) {
   );
 }
 
+const scopes = [
+  { value: 'mine', label: 'My work' },
+  { value: 'all', label: 'All work' },
+];
 const ranges = [7, 14, 30].map((value) => ({ value, label: `${value} days` }));
 
 function greeting(hour = new Date().getHours()) {
@@ -46,12 +51,14 @@ function greeting(hour = new Date().getHours()) {
   return hour < 12 ? 'Good morning' : 'Good afternoon';
 }
 
-function summary({ active_campaigns: running, failures }: DashboardData, replies: number) {
+function summary({ active_campaigns: running, failures }: DashboardData, replies: number, mine: boolean) {
   const waiting = replies + failures.length;
   const campaigns =
     running === 0
-      ? 'No campaigns are running'
-      : `${running} ${running === 1 ? 'campaign is' : 'campaigns are'} running`;
+      ? `${mine ? 'None of your' : 'No'} campaigns are running`
+      : mine
+        ? `${running} of your campaigns ${running === 1 ? 'is' : 'are'} running`
+        : `${running} ${running === 1 ? 'campaign is' : 'campaigns are'} running`;
   if (waiting === 0) return `${campaigns} and nothing is waiting for you.`;
   return (
     <>
@@ -66,19 +73,24 @@ function summary({ active_campaigns: running, failures }: DashboardData, replies
 
 export default function Dashboard() {
   const filters = useFilters();
+  const user = useUser();
+  // Members start on their own campaigns, admins on everyone's.
+  const usual = user.role === 'admin' ? 'all' : 'mine';
+  const scope = scopes.find((s) => s.value === filters.get('work'))?.value ?? usual;
+  const mine = scope === 'mine';
   const days = ranges.find((r) => String(r.value) === filters.get('days'))?.value ?? 7;
   const {
     data: loaded,
     error,
     reload,
     retry,
-  } = useApi<DashboardData>(`/dashboard?days=${days}`, { pollMs: 30_000, keep: true });
+  } = useApi<DashboardData>(`/dashboard?days=${days}${mine ? '&mine=1' : ''}`, { pollMs: 30_000, keep: true });
   // While another range loads, the current one stays on screen.
-  const last = useRef(loaded);
-  if (loaded) last.current = loaded;
-  const data = loaded ?? (error ? undefined : last.current);
+  const last = useRef({ mine, data: loaded });
+  if (loaded) last.current = { mine, data: loaded };
+  const data = loaded ?? (error || last.current.mine !== mine ? undefined : last.current.data);
   const campaigns = useApi<CampaignRow[]>('/campaigns', { pollMs: 30_000, keep: true });
-  const replies = useApi<InboxItem[]>('/inbox', { pollMs: 30_000, keep: true });
+  const replies = useApi<InboxItem[]>(mine ? '/inbox?mine=1' : '/inbox', { pollMs: 30_000, keep: true });
   const status = useApi<SystemStatus>('/status', { pollMs: 30_000, keep: true });
   // Shown together: a warning or a longer greeting arriving late would push the page down.
   const settled = !status.loading && !replies.loading;
@@ -89,9 +101,15 @@ export default function Dashboard() {
       <PageHeader
         title={greeting()}
         tabTitle="Dashboard"
-        description={data && replies.data ? summary(data, replies.data.length) : 'Loading your outreach'}
+        description={data && replies.data ? summary(data, replies.data.length, mine) : 'Loading your outreach'}
         actions={
           <>
+            <Segmented
+              label="Whose work"
+              options={scopes}
+              value={scope}
+              onChange={(next) => filters.set('work', next === usual ? '' : next)}
+            />
             <Segmented
               label="Date range"
               options={ranges}
@@ -111,7 +129,12 @@ export default function Dashboard() {
           <div className="dashboard fill">
             <OutreachChart days={data.daily} />
             <Funnel funnel={data.funnel} days={data.daily.length} />
-            <CampaignProgress campaigns={campaigns.data} error={campaigns.error} onRetry={campaigns.retry} />
+            <CampaignProgress
+              campaigns={mine ? campaigns.data?.filter((c) => c.owner?.id === user.id) : campaigns.data}
+              mine={mine}
+              error={campaigns.error}
+              onRetry={campaigns.retry}
+            />
             <NeedsAttention
               replies={replies.data}
               error={replies.error}

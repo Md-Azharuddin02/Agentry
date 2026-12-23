@@ -280,9 +280,9 @@ Sends on the channel (emails threaded), records the message with `sent_by`, mark
 
 The development sample API (`Frontend/mock/api.ts`) answers these the same way. Types: `Shared/src/index.ts`.
 
-### `GET /api/dashboard?days=7|14|30` → `Dashboard`
+### `GET /api/dashboard?days=7|14|30&mine=1` → `Dashboard`
 
-`{ active_campaigns, daily: DayActivity[], funnel: { contacted, replied, converted }, pending, started, failures: FailedExecution[] }`. Without a valid `days`: 7.
+`{ active_campaigns, daily: DayActivity[], funnel: { contacted, replied, converted }, pending, started, failures: FailedExecution[] }`. Without a valid `days`: 7. With `mine`, everything counts only campaigns owned by the signed-in user.
 
 - `daily`: messages sent, replies and goals reached per day, today last, in the organization's time zone.
 - `funnel`: streamers messaged in the range, and how many of those replied and reached the goal in it.
@@ -335,9 +335,9 @@ By enrollment id. Adds `error_detail` (the provider's own error text) and `histo
 
 ## Inbox
 
-### `GET /api/inbox?all=1`
+### `GET /api/inbox?all=1&mine=1`
 
-Inbound messages, newest first, max 200. Without `all`, only unhandled ones (the badge count).
+Inbound messages, newest first, max 200. Without `all`, only unhandled ones (the badge count). With `mine`, only replies in campaigns the signed-in user owns.
 → `[Message & { name, enrollment_status, campaign_name, campaign_id }]`
 
 ### `POST /api/messages/:id/handled` → `{ ok: true }`

@@ -2,6 +2,7 @@ import type { InboxItem, Ok } from '@agentry/shared';
 import { Router } from 'express';
 import { many, pool } from '../../db/pool.js';
 import { idParam, missing } from '../../http/errors.js';
+import { userOf } from '../../http/requireUser.js';
 import { MESSAGE } from '../streamers/streamers.routes.js';
 
 export const inboxRoutes = Router()
@@ -11,8 +12,9 @@ export const inboxRoutes = Router()
         `SELECT ${MESSAGE}, s.name, e.status AS enrollment_status, c.name AS campaign_name, c.id AS campaign_id
          FROM messages m JOIN streamers s ON s.id = m.streamer_id
          LEFT JOIN enrollments e ON e.id = m.enrollment_id LEFT JOIN campaigns c ON c.id = e.campaign_id
-         WHERE m.direction = 'in' AND ($1 OR NOT m.handled) ORDER BY m.created_at DESC, m.id DESC LIMIT 200`,
-        [Boolean(req.query.all)],
+         WHERE m.direction = 'in' AND ($1 OR NOT m.handled) AND ($2::int IS NULL OR c.owner_id = $2)
+         ORDER BY m.created_at DESC, m.id DESC LIMIT 200`,
+        [Boolean(req.query.all), req.query.mine ? userOf(res).id : null],
       ),
     );
   })

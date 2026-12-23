@@ -9,6 +9,7 @@ import type {
 import { Router } from 'express';
 import { many, one } from '../../db/pool.js';
 import { idParam, missing } from '../../http/errors.js';
+import { userOf } from '../../http/requireUser.js';
 
 const PEOPLE = `json_build_object('id', s.id, 'name', s.name) AS streamer, json_build_object('id', c.id, 'name', c.name) AS campaign`;
 const JOINS = `JOIN streamers s ON s.id = e.streamer_id JOIN campaigns c ON c.id = e.campaign_id`;
@@ -19,6 +20,11 @@ const UNKNOWN = "'Unknown error'";
 const SPAN = `span AS (
   SELECT timezone, today, (today - ($1::int - 1))::timestamp AT TIME ZONE timezone AS since
   FROM (SELECT timezone, (now() AT TIME ZONE timezone)::date AS today FROM organization) o)`;
+
+/** Limits to campaigns owned by the user in `param`, or to nothing when it is null. */
+const ownedBy = (param: string, enrollmentId: string) =>
+  `(${param}::int IS NULL OR ${enrollmentId} IN (
+    SELECT e.id FROM enrollments e JOIN campaigns c ON c.id = e.campaign_id WHERE c.owner_id = ${param}))`;
 
 const EXECUTION = `
   SELECT e.id AS enrollment_id, e.status, ${PEOPLE}, last.channel, e.next_run_at, e.updated_at,
@@ -61,34 +67,42 @@ export const executionsRoutes = Router()
   })
   .get('/dashboard', async (req, res) => {
     const days = [7, 14, 30].find((n) => n === Number(req.query.days)) ?? 7;
+    const owner = req.query.mine ? userOf(res).id : null;
     const [totals, funnel, daily, failures] = await Promise.all([
       one<Pick<Dashboard, 'active_campaigns' | 'pending' | 'started'>>(
         `WITH started AS (
            SELECT e.status, EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND direction = 'in') AS replied
            FROM enrollments e
-           WHERE EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND direction = 'out' AND status = 'sent'))
-         SELECT (SELECT count(*)::int FROM campaigns WHERE status = 'active') AS active_campaigns,
+           WHERE EXISTS (SELECT 1 FROM messages WHERE enrollment_id = e.id AND direction = 'out' AND status = 'sent')
+             AND ${ownedBy('$1', 'e.id')})
+         SELECT (SELECT count(*)::int FROM campaigns
+             WHERE status = 'active' AND ($1::int IS NULL OR owner_id = $1)) AS active_campaigns,
            (SELECT count(*)::int FROM started WHERE status = 'active' AND NOT replied) AS pending,
            (SELECT count(*)::int FROM started) AS started`,
+        [owner],
       ),
       one<Dashboard['funnel']>(
         `WITH ${SPAN}, reached AS (
            SELECT DISTINCT streamer_id AS id FROM messages, span
-           WHERE direction = 'out' AND status = 'sent' AND created_at >= since)
+           WHERE direction = 'out' AND status = 'sent' AND created_at >= since AND ${ownedBy('$2', 'enrollment_id')})
          SELECT count(*)::int AS contacted,
            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM messages
-             WHERE streamer_id = reached.id AND direction = 'in' AND created_at >= since))::int AS replied,
+             WHERE streamer_id = reached.id AND direction = 'in' AND created_at >= since
+               AND ${ownedBy('$2', 'enrollment_id')}))::int AS replied,
            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM enrollments
-             WHERE streamer_id = reached.id AND status = 'completed' AND goal_at >= since))::int AS converted
+             WHERE streamer_id = reached.id AND status = 'completed' AND goal_at >= since
+               AND ${ownedBy('$2', 'enrollments.id')}))::int AS converted
          FROM reached, span`,
-        [days],
+        [days, owner],
       ),
       many<DayActivity>(
         `WITH ${SPAN}, happened AS (
            SELECT created_at AS at, CASE direction WHEN 'in' THEN 'reply' ELSE 'sent' END AS kind
            FROM messages, span WHERE created_at >= since AND (direction = 'in' OR status = 'sent')
+             AND ${ownedBy('$2', 'enrollment_id')}
            UNION ALL
-           SELECT goal_at, 'goal' FROM enrollments, span WHERE goal_at >= since AND status = 'completed')
+           SELECT goal_at, 'goal' FROM enrollments, span WHERE goal_at >= since AND status = 'completed'
+             AND ${ownedBy('$2', 'enrollments.id')})
          SELECT to_char(day, 'YYYY-MM-DD') AS day,
            count(*) FILTER (WHERE kind = 'sent')::int AS sent,
            count(*) FILTER (WHERE kind = 'reply')::int AS replies,
@@ -96,11 +110,13 @@ export const executionsRoutes = Router()
          FROM span CROSS JOIN LATERAL (SELECT today - ago AS day FROM generate_series(0, $1::int - 1) ago) d
          LEFT JOIN happened ON (at AT TIME ZONE timezone)::date = day
          GROUP BY day ORDER BY day`,
-        [days],
+        [days, owner],
       ),
       many<FailedExecution>(
         `SELECT e.id AS enrollment_id, ${PEOPLE}, coalesce(e.error, ${UNKNOWN}) AS error, e.updated_at AS failed_at
-         FROM enrollments e ${JOINS} WHERE e.status = 'failed' ORDER BY e.updated_at DESC`,
+         FROM enrollments e ${JOINS} WHERE e.status = 'failed' AND ($1::int IS NULL OR c.owner_id = $1)
+         ORDER BY e.updated_at DESC`,
+        [owner],
       ),
     ]);
     if (!totals || !funnel) throw new Error('dashboard counts returned no row');

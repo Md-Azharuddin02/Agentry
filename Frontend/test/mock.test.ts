@@ -26,6 +26,21 @@ test('resuming a failed streamer clears it from the dashboard', () => {
   assert.equal((call('GET', '/dashboard').body as Dashboard).failures.length, before.length - 1);
 });
 
+test('my work and other work add up to all work', () => {
+  const call = createMockApi();
+  const active = (url: string) => (call('GET', url).body as Dashboard).active_campaigns;
+  const all = active('/dashboard');
+  const mine = ['priya', 'marcus', 'elena'].map((name) => {
+    call('POST', '/auth/login', { email: `${name}@northwind.example`, password: 'x' });
+    return active('/dashboard?mine=1');
+  });
+  assert.ok(mine.every((n) => n < all));
+  assert.equal(
+    mine.reduce((n, v) => n + v, 0),
+    all,
+  );
+});
+
 test('errors: signed out, unknown id, unreachable channel', () => {
   const call = createMockApi();
   assert.equal(call('GET', '/campaigns/999').status, 404);
