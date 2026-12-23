@@ -2,9 +2,9 @@
 
 Outreach "chaser" for a streamer talent agency: set a goal for a group of streamers, define or describe how to chase them over Discord and email, and Agentry keeps going with each one until it's done.
 
-> **Status: working locally with real accounts; staging is being connected.** Email through Mailjet, Discord messages and Gemini drafts have been tested live; the reply mailbox hasn't. [Staging](https://agentry-alpha.vercel.app/) uses the staging API on Render; pull request previews run on sample data. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
+> **Status: running on staging with real accounts.** Email through Mailjet, Discord messages and Gemini drafts have been tested live, and the reply mailbox signs in; a real reply has not been received yet. [Staging](https://agentry-alpha.vercel.app/) uses the staging API on Render; pull request previews run on sample data. See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md).
 
-Docs: [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Technology choices](docs/TECH-STACK.md) · [Execution plan](docs/EXECUTION-PLAN.md)
+Docs: [Guide for the team](docs/CLIENT-GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API.md) · [Technology choices](docs/TECH-STACK.md) · [Execution plan](docs/EXECUTION-PLAN.md)
 
 ## Stack (all free tiers)
 
@@ -126,7 +126,7 @@ After the first manual setup below, deploys run from GitHub Actions ([docs/CI-CD
    ```
 
    In the Pages project → Settings → Variables, set `API_ORIGIN` to the Render URL, then redeploy.
-4. **Keep-alive: Cloudflare Worker.** Set `HEALTH_URL` in `Infra/keepalive/wrangler.toml` to the Render URL + `/health`, then:
+4. **Keep the server awake.** On Render's free plan the server sleeps after 15 minutes without visitors, and outreach stops with it. Set `KEEP_AWAKE=true` on the API. Running all month takes about 180 of Neon's compute hours (the free plan has 100) and nearly all of Render's 750 free hours, so use paid plans for real campaigns. The Cloudflare Worker does the same from outside; use one or the other. For the Worker, set `HEALTH_URL` in `Infra/keepalive/wrangler.toml` to the Render URL + `/health`, then:
 
    ```bash
    pnpm --filter @agentry/keepalive deploy

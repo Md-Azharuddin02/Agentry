@@ -73,6 +73,7 @@ test('email goes out with reply address, threading and unsubscribe headers', asy
   assert.ok(mail.includes(`Message-ID: ${id}`));
   assert.match(mail, /Reply-To: replies@agency\.test/);
   assert.match(mail, /In-Reply-To: <before@x>/);
+  assert.ok(mail.replace(/\n\s+/g, ' ').includes(`References: <before@x> ${id}`), 'our id survives in References');
   assert.match(mail, /List-Unsubscribe: <https:\/\/app\.test\/hooks\/unsubscribe\/1>/);
   assert.match(mail, /List-Unsubscribe-Post: List-Unsubscribe=One-Click/);
   assert.match(mail, /Unsubscribe: https:/);
@@ -127,7 +128,8 @@ test('a reply email is read without the quoted message', async () => {
   const source = [
     'From: Ana <Ana@X.test>',
     'Message-ID: <r1@x>',
-    'In-Reply-To: <m1@agency>',
+    'In-Reply-To: <m1@mailjet>',
+    'References: <m1@agency> <m1@mailjet>',
     'Subject: Re: Hi',
     'Content-Type: text/plain; charset=utf-8',
     '',
@@ -141,11 +143,16 @@ test('a reply email is read without the quoted message', async () => {
     channel: 'email',
     email: 'ana@x.test',
     externalId: '<r1@x>',
-    inReplyTo: '<m1@agency>',
+    inReplyTo: '<m1@mailjet>',
+    references: ['<m1@agency>', '<m1@mailjet>'],
     subject: 'Re: Hi',
     body: 'Yes please!',
     automatic: false,
   });
+  const own = source
+    .replace('Ana <Ana@X.test>', 'Team <team@agency.test>')
+    .replace('Subject', 'X-MJ-Mid: 1\r\nSubject');
+  assert.equal(await parseReply(Buffer.from(own)), undefined, 'our own email is not a reply');
   const auto = await parseReply(Buffer.from(source.replace('Subject', 'Auto-Submitted: auto-replied\r\nSubject')));
   assert.equal(auto?.automatic, true);
   assert.equal(stripQuoted('> only a quote'), '> only a quote');

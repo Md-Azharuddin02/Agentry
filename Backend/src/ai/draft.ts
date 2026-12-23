@@ -51,6 +51,7 @@ Steps:
 - check_goal: checks whether they completed the campaign's booking or form.
 - update_status: needs_human hands them to a teammate; completed and stopped finish the workflow.
 Unless told otherwise, send "question" and "other" to a needs_human step, and "not_interested" to "end".
+Unless told otherwise, don't stop at a yes: after sending {{goal_link}}, wait 2 days, use check_goal, send a reminder to those who haven't finished, wait again, and use check_goal once more. Those still not finished go to a needs_human step.
 Messages are short, friendly and plain, with no invented facts. The only placeholders allowed are ${VARIABLES.map((v) => `{{${v}}}`).join(', ')}.
 Use {{goal_link}} for the booking or form link.`;
 

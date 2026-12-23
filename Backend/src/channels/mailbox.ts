@@ -26,12 +26,15 @@ export async function parseReply(source: Buffer): Promise<InboundMessage | undef
   const mail = await simpleParser(source);
   const email = mail.from?.value[0]?.address?.toLowerCase();
   if (!email || !mail.messageId) return;
+  // Our own email, when the mailbox belongs to someone we wrote to: Mailjet marks what it sends.
+  if (email === env.EMAIL_FROM_ADDRESS?.toLowerCase() && mail.headers.has('x-mj-mid')) return;
   const auto = String(mail.headers.get('auto-submitted') ?? 'no').toLowerCase();
   return {
     channel: 'email',
     email,
     externalId: mail.messageId,
     inReplyTo: mail.inReplyTo ?? null,
+    references: [mail.references ?? []].flat(),
     subject: mail.subject,
     body: stripQuoted(mail.text ?? '') || '(no text)',
     automatic: auto !== 'no',
@@ -45,7 +48,7 @@ export function createMailbox() {
 
   async function poll(onInbound: (msg: InboundMessage) => Promise<void>): Promise<void> {
     const client = new ImapFlow({
-      host: env.IMAP_HOST ?? '',
+      host: env.IMAP_HOST,
       port: env.IMAP_PORT,
       secure: env.IMAP_PORT === 993,
       auth: { user: env.IMAP_USER ?? '', pass: env.IMAP_PASS },

@@ -346,7 +346,7 @@ Inbound messages, newest first, max 200. Without `all`, only unhandled ones (the
 
 ### `POST /hooks/goal/:token?source=cal.com`
 
-No session; the per-campaign `webhook_token` authenticates. Body: **any JSON**. Every string in the payload is matched against the emails and Discord ids of streamers in that campaign; matches are marked done with an event "Goal reached: confirmed by cal.com".
+No session; the per-campaign `webhook_token` authenticates. Body: **any JSON**. Every string in the payload is matched against the emails and Discord ids of streamers in that campaign, and against the token our Cal.com links carry. Discord usernames count only as the answer to a question about Discord; matches are marked done with an event "Goal reached: confirmed by cal.com".
 
 Cal.com example (`BOOKING_CREATED`):
 
@@ -395,7 +395,7 @@ type InboundMessage = {
 ### AI service
 
 ```ts
-draftSequence({ description, campaign }): Promise<Sequence>          // not built yet: the endpoint answers 503
+draftSequence({ description, campaign }): Promise<Sequence>          // built with Gemini; 503 without GEMINI_API_KEY
 classifyReply({ text, automatic }): { intent: Intent; summary: string }  // built: keyword rules (Backend/src/ai/keywords.ts)
 ```
 

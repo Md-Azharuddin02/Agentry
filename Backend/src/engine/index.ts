@@ -101,11 +101,40 @@ async function runStep(id: number): Promise<void> {
       // Resuming carries on with the step after this one.
       await advance(run, step.next);
       return finish(id, 'needs_human', 'Waiting for a person');
-    case 'stop':
-      return run.goal_at ? finish(id, 'completed', 'Workflow finished') : finish(id, 'ended', 'Workflow finished');
+    case 'stop': {
+      if (run.goal_at) return finish(id, 'completed', 'Workflow finished');
+      // They said yes: give them two days to finish, then a person takes over, so they don't slip through.
+      const yes = await saidYes(id);
+      if (yes?.recent) return hold(run, 2 * 1440, 'They said yes: waiting two days for them to finish');
+      if (yes) return finish(id, 'needs_human', "They said yes, but haven't finished: follow up by hand");
+      return finish(id, 'ended', 'Workflow finished');
+    }
     default:
       return advance(run, step.next);
   }
+}
+
+/** Set when the last thing they told us was a yes; `recent` when our last message is about two days old at most. */
+const saidYes = (id: number) =>
+  one<{ recent: boolean | null }>(
+    `SELECT (SELECT max(created_at) FROM messages WHERE enrollment_id = $1 AND direction = 'out' AND status = 'sent')
+         > now() - interval '47 hours' AS recent
+     FROM (SELECT intent FROM messages WHERE enrollment_id = $1 AND direction = 'in'
+             AND intent NOT IN ('out_of_office', 'other') ORDER BY created_at DESC, id DESC LIMIT 1) last
+     WHERE intent = 'interested'`,
+    [id],
+  );
+
+/**
+ * Cal.com hands `metadata` back with the booking. That tells us who booked when we only know them on Discord,
+ * or when they book with another email address.
+ */
+export function personalLink(link: string, token: string): string {
+  if (!URL.canParse(link)) return link;
+  const url = new URL(link);
+  if (!/(^|\.)cal\.(com|eu)$/.test(url.hostname)) return link;
+  url.searchParams.set('metadata[agentry]', token);
+  return url.href;
 }
 
 /** Moves on, unless a click, reply or booking changed the enrollment while this step ran. */
@@ -155,7 +184,7 @@ async function sendStep(run: Run, step: Step & { type: 'message' }): Promise<voi
   const values = {
     first_name: streamer.name.split(/\s+/)[0] ?? streamer.name,
     name: streamer.name,
-    goal_link: run.goal_link,
+    goal_link: personalLink(run.goal_link, streamer.unsubscribe_token),
     campaign: run.campaign,
   };
   const subject = step.channel === 'email' ? fillVariables(step.subject ?? '', values) : null;
