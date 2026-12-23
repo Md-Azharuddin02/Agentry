@@ -339,6 +339,50 @@ test('a database problem never makes a teammate send the same reply twice', asyn
   }
 });
 
+test('a stalled database sends nothing late, and does not hold up a reply that went out', {
+  timeout: 20_000,
+}, async () => {
+  await launch(plan, [
+    { name: 'Ana Plays', email: 'ana@x.test', discord: 'anaplays' },
+    { name: 'Bo Plays', email: 'bo@x.test', discord: 'boplays' },
+  ]);
+  await drain();
+  email.sent.length = 0;
+  const db = await pool.connect();
+  const freeze = (id: number) => db.query('SELECT 1 FROM enrollments WHERE id = $1 FOR UPDATE', [id]);
+  try {
+    await db.query('BEGIN');
+    await freeze(1); // Ana's reply can't be saved
+    email.during = async () => void (await freeze(2)); // Bo's can't be recorded once it is out
+    const ana = admin('POST', '/enrollments/1/reply', { channel: 'email', body: 'late' });
+    const bo = await admin('POST', '/enrollments/2/reply', { channel: 'email', body: 'out' });
+    assert.equal(bo.status, 200);
+    await new Promise((r) => setTimeout(r, 300));
+    await db.query('COMMIT');
+    assert.equal((await ana).status, 502);
+  } finally {
+    db.release();
+  }
+  assert.deepEqual(
+    email.sent.map((m) => m.body),
+    ['out'],
+  );
+});
+
+test('a reply that arrives while a teammate is sending stays in the inbox', async () => {
+  await launch();
+  await drain();
+  await reply('How long is the call?');
+  email.during = () => reply('And what does it pay?');
+  await admin('POST', '/enrollments/1/reply', { channel: 'email', body: '15 minutes' });
+  const inbox = (await admin('GET', '/inbox')).body;
+  assert.deepEqual(
+    inbox.map((m: { body: string }) => m.body),
+    ['And what does it pay?'],
+  );
+  assert.equal((await row())?.last_intent, 'question');
+});
+
 test('teammates get one email per round, only for what they chose', async () => {
   await admin('PUT', '/notifications', { needs_reply: true, failures: true, connections: true, daily_summary: false });
   await pool.query('UPDATE users SET notifications = notifications || \'{"needs_reply":false}\' WHERE id = 2');

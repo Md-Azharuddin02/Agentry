@@ -36,21 +36,22 @@ export default function Composer({ streamer, mode, onMode, onSent }: ComposerPro
   );
 
   const [campaign, setCampaign] = useState(linked ?? lastReply?.enrollment_id ?? participations[0]?.enrollment_id);
-  // They may have joined their first campaign since this opened.
-  const enrollment = campaign ?? participations[0]?.enrollment_id;
+  // Campaigns can be joined or deleted while this is open.
+  const enrollment = (participations.find((p) => p.enrollment_id === campaign) ?? participations[0])?.enrollment_id;
   // Answer where they last wrote, if that still works.
-  const [picked, setChannel] = useState(lastReply?.channel);
+  const [picked, setChannel] = useState(reachable.find((c) => c === lastReply?.channel) ?? reachable[0]);
   const channel = reachable.find((c) => c === picked) ?? reachable[0] ?? 'email';
   const [subject, setSubject] = useState('');
   const [reply, setReply] = useState('');
   const [comment, setComment] = useState('');
-  const [error, setError] = useState<string>();
+  /** Where they pressed send with nothing written. */
+  const [empty, setEmpty] = useState<Mode>();
   const { busy, run } = useAction();
 
   const submit = async (e: FormEvent | KeyboardEvent) => {
     e.preventDefault();
     const text = (mode === 'reply' ? reply : comment).trim();
-    if (!text) return setError(mode === 'reply' ? 'Write a message first.' : 'Write a comment first.');
+    if (!text) return setEmpty(mode);
     if (mode === 'comment') {
       const body = { body: text };
       if (!(await run(() => api(`/streamers/${streamer.id}/comments`, { method: 'POST', body }), 'Comment added')))
@@ -81,10 +82,7 @@ export default function Composer({ streamer, mode, onMode, onSent }: ComposerPro
               { value: 'comment', label: 'Comment' },
             ]}
             value={mode}
-            onChange={(next) => {
-              onMode(next);
-              setError(undefined);
-            }}
+            onChange={onMode}
           />
         )}
         {mode === 'reply' ? (
@@ -132,11 +130,11 @@ export default function Composer({ streamer, mode, onMode, onSent }: ComposerPro
           rows={2}
           placeholder={mode === 'reply' ? `Write to ${streamer.name}` : 'Share something with your team'}
           value={mode === 'reply' ? reply : comment}
-          error={error}
+          error={empty === mode ? `Write a ${mode === 'reply' ? 'message' : 'comment'} first.` : undefined}
           onKeyDown={onKeyDown}
           onChange={(e) => {
             (mode === 'reply' ? setReply : setComment)(e.target.value);
-            setError(undefined);
+            setEmpty(undefined);
           }}
         />
         <div className="composer-send">

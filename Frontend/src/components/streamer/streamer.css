@@ -191,6 +191,9 @@
   resize: none;
   field-sizing: content; /* grows with the text */
 }
+.composer-box .field-note {
+  padding: 0 var(--s3);
+}
 .composer-send {
   display: flex;
   align-items: center;
@@ -203,6 +206,9 @@
   .chat {
     height: min(760px, calc(100dvh - 164px));
     min-height: 460px;
+  }
+  .composer-box textarea.input {
+    max-height: min(180px, 15dvh); /* leaves room to read what they are answering */
   }
 }
 @media (max-width: 599px) {
