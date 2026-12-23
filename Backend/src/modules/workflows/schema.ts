@@ -53,3 +53,5 @@ export const SequenceBody: z.ZodType<Sequence> = z.object({
     .max(MAX_STEPS, `A workflow can have up to ${MAX_STEPS} steps.`)
     .refine((steps) => new Set(steps.map((s) => s.id)).size === steps.length, 'Two steps have the same id.'),
 });
+/** The version a draft was based on. */
+export const EditedAt = z.object({ edited_at: z.iso.datetime().nullable().optional() });

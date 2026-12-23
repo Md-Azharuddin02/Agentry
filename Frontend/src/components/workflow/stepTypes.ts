@@ -61,7 +61,7 @@ export const stepKinds: StepKind[] = [
   {
     key: 'wait',
     label: 'Wait',
-    hint: 'Pause; a reply ends it early',
+    hint: 'Pause before the next step',
     group: 'Timing and decisions',
     icon: Hourglass,
     blank: { type: 'wait', days: 2 },

@@ -94,6 +94,45 @@ test('a clear yes ends the wait and takes the interested path', async () => {
   assert.equal((await row())?.status, 'active', 'they get two days to book');
 });
 
+test('a yes does not bring the reminder forward', async () => {
+  await launch(
+    steps(
+      mail('link', 'w'),
+      { id: 'w', type: 'wait', days: 2, next: 'done' },
+      { id: 'done', type: 'check_goal', yes: 'end', no: 'reminder' },
+      mail('reminder', 'end'),
+    ),
+  );
+  await drain();
+  await reply('Yes, sounds good!');
+  await drain();
+  assert.deepEqual([email.sent.length, (await row())?.step_id], [1, 'w']);
+  assert.ok(Math.abs(Number((await row())?.next_run_at) - Date.now() - 2 * 86_400_000) < 5000);
+  await wake();
+  await drain();
+  assert.equal(email.sent.at(-1)?.body, 'reminder', 'it still goes out when the two days are over');
+});
+
+test('a yes that comes in just before the wait does not skip it either', async () => {
+  await launch(
+    steps(
+      mail('link', 'has'),
+      { id: 'has', type: 'condition', check: 'has_email', yes: 'w', no: 'w' },
+      {
+        id: 'w',
+        type: 'wait',
+        days: 2,
+        next: 'reminder',
+      },
+      mail('reminder', 'end'),
+    ),
+  );
+  await tick(); // the email is out, the next step hasn't run
+  await reply('yes');
+  await drain();
+  assert.equal(email.sent.length, 1);
+});
+
 test('no stops outreach, a question goes to a person, an auto-reply changes nothing', async () => {
   await launch();
   await drain();
@@ -222,9 +261,11 @@ test('one early yes does not hurry every later wait', async () => {
   await launch(
     steps(
       mail('a', 'w1'),
-      { id: 'w1', type: 'wait', days: 1, next: 'b' },
+      { id: 'w1', type: 'wait', days: 1, next: 'r1' },
+      { id: 'r1', type: 'condition', check: 'replied', yes: 'b', no: 'b' },
       mail('b', 'w2'),
-      { id: 'w2', type: 'wait', days: 1, next: 'c' },
+      { id: 'w2', type: 'wait', days: 1, next: 'r2' },
+      { id: 'r2', type: 'condition', check: 'replied', yes: 'c', no: 'c' },
       mail('c', 'end'),
     ),
   );
@@ -414,6 +455,19 @@ test('a teammate replies by hand: threaded, credited, inbox cleared', async () =
     [502, "Couldn't send: their email address was rejected."],
   );
   assert.deepEqual(await many("SELECT 1 FROM messages WHERE body = 'x'"), [], 'an unsent reply leaves nothing behind');
+});
+
+test('someone who unsubscribed cannot be emailed by hand, but Discord still works', async () => {
+  await launch();
+  await drain();
+  const token = (await one<{ t: string }>('SELECT unsubscribe_token AS t FROM streamers'))?.t;
+  assert.equal((await admin('GET', '/streamers/1')).body.unsubscribed_at, null);
+  assert.equal((await fetch(`${base}/hooks/unsubscribe/${token}`, { method: 'POST' })).status, 200);
+  assert.ok((await admin('GET', '/streamers/1')).body.unsubscribed_at, 'the team can see it');
+  const refused = await admin('POST', '/enrollments/1/reply', { channel: 'email', body: 'hello again' });
+  assert.deepEqual([refused.status, email.sent.length], [409, 1]);
+  assert.match(refused.body.error.message, /unsubscribed/);
+  assert.equal((await admin('POST', '/enrollments/1/reply', { channel: 'discord', body: 'hi' })).status, 200);
 });
 
 test('a database problem never makes a teammate send the same reply twice', async () => {

@@ -9,6 +9,7 @@ import type {
   Portal,
   Sequence,
   StreamerDetail,
+  WorkflowDetail,
 } from '@agentry/shared';
 import { createMockApi } from '../mock/api.ts';
 
@@ -135,4 +136,12 @@ test('a streamer opens their link signed out, sends the form once, and the team 
   const after = call('GET', `/enrollments/${waiting.enrollment_id}/onboarding`).body as OnboardingDetail;
   assert.deepEqual([after.status, after.answers?.length], ['call_booked', fields.length]);
   assert.deepEqual([after.documents.length, after.signature?.name], [1, 'Ana']);
+});
+
+test('a workflow someone else changed since is not overwritten', () => {
+  const call = createMockApi();
+  const body = { steps: [] };
+  assert.equal(call('PUT', '/campaigns/1/workflow', { ...body, edited_at: '2020-01-01T00:00:00.000Z' }).status, 409);
+  const { edited_at } = call('GET', '/campaigns/1/workflow').body as WorkflowDetail;
+  assert.equal(call('PUT', '/campaigns/1/workflow', { ...body, edited_at }).status, 200);
 });

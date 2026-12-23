@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import App from './App';
 import '@fontsource-variable/geist/index.css';
 import '@fontsource-variable/geist-mono/index.css';
@@ -16,10 +17,11 @@ import './components/streamer/streamer.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html is missing #root');
 
+// This kind of router can hold a page that has unsaved changes. The routes themselves are in App.
+const router = createBrowserRouter([{ path: '*', element: <App /> }]);
+
 createRoot(root).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

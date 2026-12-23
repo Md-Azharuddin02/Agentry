@@ -2,9 +2,9 @@ import type { Sequence, WorkflowDetail, WorkflowRow } from '@agentry/shared';
 import { findProblems, inOrder, openInEditor, sameBehaviour } from '@agentry/shared/workflow';
 import { Router } from 'express';
 import { many, one, pool, transaction } from '../../db/pool.js';
-import { idParam, invalid, missing, parseBody } from '../../http/errors.js';
+import { AppError, idParam, invalid, missing, parseBody } from '../../http/errors.js';
 import { channelsOf } from '../campaigns/campaigns.routes.js';
-import { SequenceBody } from './schema.js';
+import { EditedAt, SequenceBody } from './schema.js';
 
 type Row = Pick<WorkflowRow, 'campaign_id' | 'name' | 'campaign_status' | 'published_at' | 'edited_at'> & {
   goal_link: string;
@@ -41,11 +41,18 @@ export const workflowsRoutes = Router()
   })
   .put('/campaigns/:id/workflow', async (req, res) => {
     const id = idParam(req, 'Campaign');
-    await pool.query('UPDATE campaigns SET draft = $2, edited_at = now() WHERE id = $1', [
-      id,
-      parseBody(SequenceBody, req.body),
-    ]);
-    res.json(await getWorkflow(id));
+    const draft = parseBody(SequenceBody, req.body);
+    const { edited_at } = parseBody(EditedAt, req.body);
+    // JavaScript dates have no microseconds. The same save arriving twice is no conflict.
+    const { rows } = await pool.query<{ edited_at: Date }>(
+      `UPDATE campaigns SET draft = $2, edited_at = now() WHERE id = $1
+         AND ($3 OR draft = $2 OR date_trunc('milliseconds', edited_at) IS NOT DISTINCT FROM $4::timestamptz)
+       RETURNING edited_at`,
+      [id, draft, edited_at === undefined, edited_at ?? null],
+    );
+    const now = await getWorkflow(id);
+    if (!rows[0]) throw new AppError('CONFLICT', 'Someone else changed this workflow while you were editing it.');
+    res.json({ ...now, edited_at: rows[0].edited_at });
   })
   .post('/campaigns/:id/workflow/publish', async (req, res) => {
     const id = idParam(req, 'Campaign');

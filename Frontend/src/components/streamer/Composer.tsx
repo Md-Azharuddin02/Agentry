@@ -26,7 +26,7 @@ export default function Composer({ streamer, mode, onMode, onSent }: ComposerPro
   const { participations, messages } = streamer;
   const reachable: Channel[] = [
     ...(streamer.discord_id || streamer.discord_handle ? (['discord'] as const) : []),
-    ...(streamer.email ? (['email'] as const) : []),
+    ...(streamer.email && !streamer.unsubscribed_at ? (['email'] as const) : []),
   ];
   // The inbox links here with the campaign its message belongs to.
   const [params] = useSearchParams();
@@ -47,6 +47,7 @@ export default function Composer({ streamer, mode, onMode, onSent }: ComposerPro
   /** Where they pressed send with nothing written. */
   const [empty, setEmpty] = useState<Mode>();
   const { busy, run } = useAction();
+  const blocked = mode === 'reply' && reachable.length === 0;
 
   const submit = async (e: FormEvent | KeyboardEvent) => {
     e.preventDefault();
@@ -86,70 +87,77 @@ export default function Composer({ streamer, mode, onMode, onSent }: ComposerPro
           />
         )}
         {mode === 'reply' ? (
-          <>
-            <Select label="Send on" hideLabel value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
-              {reachable.map((c) => (
-                <option key={c} value={c}>
-                  {channelName[c]}
-                </option>
-              ))}
-            </Select>
-            {participations.length > 1 && (
-              <Select
-                label="About campaign"
-                hideLabel
-                value={enrollment}
-                onChange={(e) => setCampaign(Number(e.target.value))}
-              >
-                {participations.map((p) => (
-                  <option key={p.enrollment_id} value={p.enrollment_id}>
-                    {p.campaign_name}
+          !blocked && (
+            <>
+              <Select label="Send on" hideLabel value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
+                {reachable.map((c) => (
+                  <option key={c} value={c}>
+                    {channelName[c]}
                   </option>
                 ))}
               </Select>
-            )}
-          </>
+              {participations.length > 1 && (
+                <Select
+                  label="About campaign"
+                  hideLabel
+                  value={enrollment}
+                  onChange={(e) => setCampaign(Number(e.target.value))}
+                >
+                  {participations.map((p) => (
+                    <option key={p.enrollment_id} value={p.enrollment_id}>
+                      {p.campaign_name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </>
+          )
         ) : (
           <p className="note">Only your team can see this.</p>
         )}
       </div>
-      <div className="composer-box">
-        {mode === 'reply' && channel === 'email' && (
-          <Input
-            label="Subject"
+      {mode === 'reply' && streamer.unsubscribed_at && (
+        <p className="note">{streamer.name} unsubscribed, so you can't email them.</p>
+      )}
+      {!blocked && (
+        <div className="composer-box">
+          {mode === 'reply' && channel === 'email' && (
+            <Input
+              label="Subject"
+              hideLabel
+              placeholder="Subject (leave empty to reply to the last email)"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+            />
+          )}
+          <Textarea
+            key={mode}
+            label={mode === 'reply' ? 'Message' : 'Comment'}
             hideLabel
-            placeholder="Subject (leave empty to reply to the last email)"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
+            rows={2}
+            placeholder={mode === 'reply' ? `Write to ${streamer.name}` : 'Share something with your team'}
+            value={mode === 'reply' ? reply : comment}
+            error={empty === mode ? `Write a ${mode === 'reply' ? 'message' : 'comment'} first.` : undefined}
+            onKeyDown={onKeyDown}
+            onChange={(e) => {
+              (mode === 'reply' ? setReply : setComment)(e.target.value);
+              setEmpty(undefined);
+            }}
           />
-        )}
-        <Textarea
-          key={mode}
-          label={mode === 'reply' ? 'Message' : 'Comment'}
-          hideLabel
-          rows={2}
-          placeholder={mode === 'reply' ? `Write to ${streamer.name}` : 'Share something with your team'}
-          value={mode === 'reply' ? reply : comment}
-          error={empty === mode ? `Write a ${mode === 'reply' ? 'message' : 'comment'} first.` : undefined}
-          onKeyDown={onKeyDown}
-          onChange={(e) => {
-            (mode === 'reply' ? setReply : setComment)(e.target.value);
-            setEmpty(undefined);
-          }}
-        />
-        <div className="composer-send">
-          <span className="note">{shortcut} to send</span>
-          <Button
-            type="submit"
-            size="sm"
-            variant={mode === 'reply' ? 'primary' : 'secondary'}
-            icon={mode === 'reply' ? Send : StickyNote}
-            loading={busy}
-          >
-            {mode === 'reply' ? 'Send message' : 'Add comment'}
-          </Button>
+          <div className="composer-send">
+            <span className="note">{shortcut} to send</span>
+            <Button
+              type="submit"
+              size="sm"
+              variant={mode === 'reply' ? 'primary' : 'secondary'}
+              icon={mode === 'reply' ? Send : StickyNote}
+              loading={busy}
+            >
+              {mode === 'reply' ? 'Send message' : 'Add comment'}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </form>
   );
 }

@@ -13,6 +13,7 @@ import {
   openInEditor,
   outputs,
   removeStep,
+  replyEndsWait,
   sameBehaviour,
   simulate,
 } from '@agentry/shared/workflow';
@@ -128,4 +129,23 @@ test('moving a step is not a change to publish', () => {
   const moved = { steps: plan.steps.map((s) => ({ ...s, position: { x: 1, y: 1 } })) };
   assert.ok(sameBehaviour(plan, moved));
   assert.equal(sameBehaviour(plan, connect(plan, 's5', 'next', undefined)), false);
+});
+
+test('a reply ends a wait only when the reply is read before the next message', () => {
+  const ends = (...after: Sequence['steps']) => {
+    const wait = { id: 'w', type: 'wait', days: 2, next: after[0]?.id } as const;
+    return replyEndsWait({ steps: [wait, ...after, { id: 'end', type: 'stop' }] }, wait);
+  };
+  const reminder = { id: 'm', type: 'message', channel: 'email', subject: 's', body: 'b', next: 'b' } as const;
+  const branch = {
+    id: 'b',
+    type: 'branch',
+    routes: { interested: 'end', question: 'end', not_interested: 'end', no_reply: 'end', other: 'end' },
+  } as const;
+  const goal = (no: string) => ({ id: 'g', type: 'check_goal', yes: 'end', no }) as const;
+  assert.equal(ends(branch), true);
+  assert.equal(ends({ id: 'c', type: 'condition', check: 'replied', yes: 'end', no: 'm' }, reminder, branch), true);
+  assert.equal(ends(goal('b'), branch), true);
+  assert.equal(ends(goal('m'), reminder, branch), false);
+  assert.equal(ends(reminder, branch), false);
 });

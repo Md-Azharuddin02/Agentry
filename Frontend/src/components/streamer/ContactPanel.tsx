@@ -2,6 +2,7 @@ import type { StreamerDetail, UpdateStreamerInput } from '@agentry/shared';
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../lib/api';
+import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import FormDialog from '../ui/FormDialog';
 import Input, { Textarea } from '../ui/Input';
@@ -79,7 +80,9 @@ export default function ContactPanel({ streamer, onSaved }: ContactPanelProps) {
           <dt>Discord</dt>
           <dd>{streamer.discord_handle ?? (streamer.discord_id ? <code>{streamer.discord_id}</code> : none)}</dd>
           <dt>Email</dt>
-          <dd>{streamer.email ?? none}</dd>
+          <dd>
+            {streamer.email ?? none} {streamer.unsubscribed_at && <Badge tone="warning">Unsubscribed</Badge>}
+          </dd>
           <dt>Added</dt>
           <dd>
             <Time value={streamer.created_at} />

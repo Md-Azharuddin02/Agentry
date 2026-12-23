@@ -1,4 +1,5 @@
 import type { EnrollmentStatus, Intent, Sequence } from '@agentry/shared';
+import { replyEndsWait } from '@agentry/shared/workflow';
 import { readReply } from '../ai/replies.js';
 import type { InboundMessage } from '../channels/types.js';
 import { one, pool } from '../db/pool.js';
@@ -61,11 +62,12 @@ async function react(
   if (intent === 'goal_done') return reachGoal(e.id, 'Goal reached: they said so');
   if (intent === 'not_interested') return setStatus(e.id, 'stopped', 'Stopped: they said no');
 
-  const waiting = e.sequence.steps.some((s) => s.id === e.step_id && s.type === 'wait');
+  const step = e.sequence.steps.find((s) => s.id === e.step_id);
+  const endWait = step?.type === 'wait' && replyEndsWait(e.sequence, step);
   await pool.query(
     `UPDATE enrollments SET last_intent = $2, updated_at = now(),
        next_run_at = CASE WHEN status = 'active' AND $3 THEN now() ELSE next_run_at END WHERE id = $1`,
-    [e.id, intent, waiting],
+    [e.id, intent, endWait],
   );
   if (intent === 'question' && e.status !== 'needs_human')
     await setStatus(e.id, 'needs_human', 'Waiting for a person: their reply needs an answer');
