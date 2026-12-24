@@ -495,6 +495,15 @@ input[type="file"].input {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.table .truncate {
+  display: block;
+  max-width: 220px;
+}
+@media (max-width: 1439px) {
+  .table .truncate {
+    max-width: 170px;
+  }
+}
 .table .check {
   width: 40px;
   padding-right: 0;

@@ -93,7 +93,7 @@ export default function Onboarding() {
               header: 'Streamer',
               sortValue: (r) => r.streamer.name,
               cell: (r) => (
-                <Link className="link" to={`/streamers/${r.streamer.id}`}>
+                <Link className="link truncate" title={r.streamer.name} to={`/streamers/${r.streamer.id}`}>
                   {r.streamer.name}
                 </Link>
               ),
@@ -109,7 +109,7 @@ export default function Onboarding() {
               header: 'Campaign',
               sortValue: (r) => r.campaign.name,
               cell: (r) => (
-                <Link className="link" to={`/campaigns/${r.campaign.id}/onboarding`}>
+                <Link className="link truncate" title={r.campaign.name} to={`/campaigns/${r.campaign.id}/onboarding`}>
                   {r.campaign.name}
                 </Link>
               ),

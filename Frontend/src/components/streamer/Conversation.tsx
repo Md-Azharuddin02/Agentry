@@ -102,7 +102,7 @@ export default function Conversation({ streamer, users, onSent }: ConversationPr
           value={view}
           onChange={(next) => {
             setView(next);
-            if (next === 'comment') setMode('comment');
+            setMode(next === 'comment' ? 'comment' : 'reply');
           }}
         />
       </div>
@@ -145,6 +145,8 @@ export default function Conversation({ streamer, users, onSent }: ConversationPr
         mode={mode}
         onMode={setMode}
         onSent={async () => {
+          // Back to the streamer after a comment, or the reply written next would only reach the team.
+          if (view !== 'comment') setMode('reply');
           if (view !== 'all' && view !== (mode === 'reply' ? 'message' : 'comment')) setView('all');
           await onSent();
           thread.current?.scrollTo({ top: 0 }); // the bottom: the thread is laid out from there

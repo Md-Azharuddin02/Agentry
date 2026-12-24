@@ -263,7 +263,7 @@ Team types a description → `POST /campaigns/:id/draft` → Gemini returns a pl
 
 - Model: Google Gemini (`gemini-helium`), called over HTTPS without an SDK; low thinking for replies, medium for drafting.
 - Structured outputs for both calls, checked again on the server.
-- **Drafting** sends the description and the campaign's goal, nothing about streamers. It needs `GEMINI_API_KEY`; without it the builder still works.
+- **Drafting** sends the description, the agency's name, and the campaign's name, goal and which parts of onboarding it uses. Nothing about streamers, and not the goal link itself. A draft with weaknesses (a message right after a wait, both links, an "interested" that ends) goes back to Gemini once, so one draft can use two requests. It needs `GEMINI_API_KEY`; without it the builder still works.
 - **Reply reading** also needs `AI_READ_REPLIES=true`, off by default. On Google's free tier, people at Google may read what is sent, and [its terms](https://ai.google.dev/gemini-api/terms) forbid sending personal information. Replies are personal, so turn it on only with a paid key.
 - Keyword rules read every reply first. Only the ones they can't settle go to Gemini. If it fails, a person takes over.
 - Replies are treated as data, never instructions, and can only affect the sender's own place in the workflow.

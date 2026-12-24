@@ -105,7 +105,7 @@ export default function ExecutionLogs() {
               header: 'Streamer',
               sortValue: (r) => r.streamer.name,
               cell: (r) => (
-                <Link className="link" to={`/streamers/${r.streamer.id}`}>
+                <Link className="link truncate" title={r.streamer.name} to={`/streamers/${r.streamer.id}`}>
                   {r.streamer.name}
                 </Link>
               ),

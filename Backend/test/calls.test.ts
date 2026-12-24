@@ -451,3 +451,19 @@ test('Calendly is told where to send news, once, and a bad token is reported', a
   await checkCalendly();
   assert.equal(calendlyStatus.connected, true);
 });
+
+test('a token without every permission still offers meetings, and says what is missing', async () => {
+  calendly.forbidden = ['/users/me', '/webhook_subscriptions'];
+  await checkCalendly();
+  assert.deepEqual(calendlyStatus, { enabled: true, connected: true, live: false, error: null });
+  assert.equal((await admin('GET', '/calendly/event-types')).body[0].id, T1);
+
+  calendly.forbidden = ['/users/me', '/event_types'];
+  await checkCalendly();
+  assert.equal(calendlyStatus.connected, false);
+  assert.match(calendlyStatus.error ?? '', /missing permissions.*event_types:read/);
+  assert.match((await admin('GET', '/calendly/event-types')).body.error.message, /missing permissions/);
+  calendly.forbidden = [];
+  await checkCalendly();
+  assert.deepEqual(calendlyStatus, { enabled: true, connected: true, live: true, error: null });
+});

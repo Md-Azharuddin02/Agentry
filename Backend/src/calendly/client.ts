@@ -47,6 +47,14 @@ const Webhooks = z.object({
 export type Booking = z.infer<typeof Invitee> & { details: z.infer<typeof Event> };
 
 const unreachable = "Agentry can't reach Calendly right now.";
+class MissingPermission extends AppError {
+  constructor() {
+    super(
+      'CHANNEL_ERROR',
+      'The Calendly token is missing permissions. Make a new one with users:read, event_types:read, scheduled_events:read and webhooks:write.',
+    );
+  }
+}
 
 /** Every call to Calendly. The path is always ours or checked, so the token only ever goes to Calendly. */
 async function request(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -69,6 +77,7 @@ async function request(method: string, path: string, body?: unknown): Promise<un
   if (res.status === 404) throw new AppError('NOT_FOUND', 'Calendly has no such booking.');
   if (!res.ok) {
     console.error(`calendly ${method} ${path.split('?')[0]} failed`, res.status, (await res.text()).slice(0, 500));
+    if (res.status === 403) throw new MissingPermission();
     throw new AppError('CHANNEL_ERROR', calendlyStatus.error ?? unreachable);
   }
   return res.status === 204 ? undefined : res.json();
@@ -106,10 +115,25 @@ const owner = () => {
   return me;
 };
 
+/** A token without `users:read` can't ask whose it is, but says so itself. */
+async function userUri(): Promise<string> {
+  try {
+    return (await owner()).uri;
+  } catch (e) {
+    if (!(e instanceof MissingPermission)) throw e;
+    try {
+      const claims = JSON.parse(Buffer.from(env.CALENDLY_TOKEN?.split('.')[1] ?? '', 'base64url').toString());
+      return `https://api.calendly.com/users/${z.object({ user_uuid: z.string() }).parse(claims).user_uuid}`;
+    } catch {
+      throw e;
+    }
+  }
+}
+
 /** The meetings of the account the token belongs to. */
 export async function callTypes(): Promise<CallType[]> {
   if (!features.calendly) throw new AppError('CHANNEL_ERROR', "Calendly isn't connected yet.");
-  const user = encodeURIComponent((await owner()).uri);
+  const user = encodeURIComponent(await userUri());
   // shortcut: the first 100 meetings, follow the pages when someone has more.
   const { collection } = EventTypes.parse(await request('GET', `/event_types?active=true&count=100&user=${user}`));
   return collection.map((t) => ({
@@ -166,13 +190,13 @@ export async function checkCalendly(): Promise<void> {
   try {
     // Asked again every time, so a token that was revoked is noticed.
     me = undefined;
-    await owner();
-    calendlyStatus.connected = true;
     calendlyStatus.error = null;
-  } catch {
+    await callTypes();
+    calendlyStatus.connected = true;
+  } catch (e) {
     calendlyStatus.connected = false;
     calendlyStatus.live = false;
-    calendlyStatus.error ??= unreachable;
+    calendlyStatus.error = e instanceof AppError ? e.message : unreachable;
     return;
   }
   // Calendly can't reach a computer at home.

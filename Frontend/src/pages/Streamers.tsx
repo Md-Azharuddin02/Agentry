@@ -13,6 +13,16 @@ import { outreachStatus } from '../lib/labels';
 import { useApi } from '../lib/useApi';
 import { useFilters } from '../lib/useFilters';
 
+/** Cut off when long, so the other columns stay in view. */
+const Text = ({ value }: { value: string | null }) =>
+  value ? (
+    <span className="truncate" title={value}>
+      {value}
+    </span>
+  ) : (
+    <span className="muted">None</span>
+  );
+
 export default function Streamers() {
   const { data, error, loading, retry } = useApi<StreamerRow[]>('/streamers', { pollMs: 30_000, keep: true });
   const navigate = useNavigate();
@@ -74,7 +84,7 @@ export default function Streamers() {
               header: 'Streamer',
               sortValue: (s) => s.name,
               cell: (s) => (
-                <Link className="link" to={`/streamers/${s.id}`}>
+                <Link className="link truncate" title={s.name} to={`/streamers/${s.id}`}>
                   {s.name}
                 </Link>
               ),
@@ -94,13 +104,13 @@ export default function Streamers() {
               key: 'discord',
               header: 'Discord',
               sortValue: (s) => s.discord_handle ?? s.discord_id,
-              cell: (s) => s.discord_handle ?? s.discord_id ?? <span className="muted">None</span>,
+              cell: (s) => <Text value={s.discord_handle ?? s.discord_id} />,
             },
             {
               key: 'email',
               header: 'Email',
               sortValue: (s) => s.email,
-              cell: (s) => s.email ?? <span className="muted">None</span>,
+              cell: (s) => <Text value={s.email} />,
             },
             {
               key: 'campaigns',

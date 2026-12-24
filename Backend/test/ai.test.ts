@@ -45,6 +45,7 @@ beforeEach(async () => {
 
 const DESCRIPTION = 'Message them on Discord, wait 2 days, then email.';
 const draft = (description = DESCRIPTION) => admin('POST', '/campaigns/1/draft', { description });
+const END = { interested: 'end', question: 'end', not_interested: 'end', no_reply: 'end', other: 'end' };
 const steps = [
   { id: 's1', type: 'message', channel: 'discord', body: 'Hi {{first_name}}', next: 's2' },
   { id: 's2', type: 'wait', days: 2, next: 's3' },
@@ -61,6 +62,58 @@ test('a description becomes a publishable workflow, and nothing is saved', async
   assert.equal(asked[0]?.headers.get('x-goog-api-key'), 'test-key');
   assert.equal(asked[0]?.body.store, false);
   assert.match(asked[0]?.body.input, /Book a call[\s\S]*wait 2 days/);
+});
+
+test('the AI is told what this campaign has, but not the link itself', async () => {
+  await admin('PUT', '/campaigns/1/onboarding', {
+    enabled: true,
+    title: 'Welcome',
+    intro: '',
+    fields: [{ id: 'f1', type: 'text', label: 'Name', required: true }],
+    agreement: { title: 'Contract', text: 'Terms' },
+  });
+  says({ steps });
+  await draft();
+  const { input } = asked[0]?.body ?? {};
+  assert.match(input, /Campaign: Spring/);
+  assert.match(input, /Your agency/);
+  assert.match(input, /Booking or form link: added/);
+  assert.match(input, /Onboarding page: on, with a form and an agreement to sign/);
+  assert.doesNotMatch(input, /cal\.test/);
+});
+
+test('a weak draft goes back once with what is wrong, and the better one is used', async () => {
+  const good = [
+    { id: 's1', type: 'message', channel: 'discord', body: 'Hi {{first_name}}', next: 's2' },
+    { id: 's2', type: 'wait', days: 2, next: 's3' },
+    { id: 's3', type: 'branch', routes: { ...END, interested: 's4', no_reply: 's5' } },
+    { id: 's4', type: 'message', channel: 'discord', body: 'Book: {{goal_link}}', next: 'end' },
+    { id: 's5', type: 'message', channel: 'email', subject: 'Hello', body: 'Hi again', next: 'end' },
+  ];
+  const answers = [steps, good];
+  const next = () => {
+    says({ steps: answers.shift() });
+    const answer = gemini;
+    gemini = next;
+    return answer();
+  };
+  gemini = next;
+  assert.deepEqual((await draft()).body.steps, good);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1]?.body.input, /s2: .*without reading their reply/);
+
+  asked = [];
+  let first = true;
+  gemini = () => {
+    if (!first) return new Response('{}', { status: 429 });
+    first = false;
+    return Response.json({
+      status: 'completed',
+      steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ steps }) }] }],
+    });
+  };
+  assert.deepEqual((await draft()).body.steps, steps, 'the first draft is better than none');
+  assert.equal(asked.length, 2);
 });
 
 test('answers that are not a workflow, limits and outages get a plain message', async () => {

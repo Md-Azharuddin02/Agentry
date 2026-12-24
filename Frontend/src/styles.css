@@ -237,6 +237,10 @@ main:focus {
   justify-content: space-between;
   gap: var(--s3) var(--s4);
 }
+.page-header > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .page-header p {
   color: var(--text-2);
 }
