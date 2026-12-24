@@ -108,7 +108,7 @@ export default function CampaignStreamers({ campaign, onImport, onChange }: Camp
             header: 'Streamer',
             sortValue: (r) => r.name,
             cell: (r) => (
-              <Link className="link" to={`/streamers/${r.streamer_id}`}>
+              <Link className="link truncate" title={r.name} to={`/streamers/${r.streamer_id}`}>
                 {r.name}
               </Link>
             ),

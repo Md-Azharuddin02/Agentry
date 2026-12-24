@@ -229,7 +229,14 @@ test('signing: only the text they read, with a name and a tick, and once', async
   assert.deepEqual([kept.text, kept.signed.name], [changed.text, 'Ana María']);
 
   const team = await (await download('/enrollments/1/onboarding/agreement')).text();
-  for (const part of [changed.text, CONSENT, 'Ana María', signature.signed_at.slice(0, 10), '203.0.113.7', 'Phone'])
+  for (const part of [
+    changed.text,
+    CONSENT,
+    'Ana María',
+    new Date(signature.signed_at).toISOString().slice(0, 10),
+    '203.0.113.7',
+    'Phone',
+  ])
     assert.ok(team.includes(part), part);
   const own = await fetch(`${base}/api/portal/${token}/agreement`);
   assert.match(own.headers.get('content-disposition') ?? '', /attachment.*\.txt/);

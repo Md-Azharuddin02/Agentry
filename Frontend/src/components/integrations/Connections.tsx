@@ -125,7 +125,7 @@ export default function Connections() {
           {calendly.connected && !calendly.live && (
             <p className="note">
               Calendly can't send news to this server yet. Calls moved or cancelled later are noticed before each
-              reminder.
+              reminder. If this doesn't go away, the token is missing the permissions users:read and webhooks:write.
             </p>
           )}
         </Connection>

@@ -98,7 +98,7 @@ export default function Campaigns() {
               header: 'Campaign',
               sortValue: (c) => c.name,
               cell: (c) => (
-                <Link className="link" to={`/campaigns/${c.id}`}>
+                <Link className="link truncate" title={c.name} to={`/campaigns/${c.id}`}>
                   {c.name}
                 </Link>
               ),

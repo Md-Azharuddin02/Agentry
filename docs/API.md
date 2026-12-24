@@ -207,7 +207,7 @@ Resuming a paused campaign = `POST /launch` again.
 { "description": "Discord DM first. Wait 2 days. If no reply, email. If they say yes, send the booking link." }
 ```
 `description` 10–4000 chars. → `Sequence` (**not saved**; the UI loads it into the workflow editor, which saves it as the draft).
-422 `The AI couldn't draft that. Try rewording it.` · 429 when Gemini's limit is reached · 503 when no AI key is configured or Gemini isn't answering. Gives up after 90 s.
+422 `The AI couldn't draft that. Try rewording it.` · 429 when Gemini's limit is reached · 503 when no AI key is configured or Gemini isn't answering. Gives up after 90 s. A weak first draft is sent back to Gemini once within that time.
 
 ## Streamers & enrollments
 

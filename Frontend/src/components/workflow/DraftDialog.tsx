@@ -30,7 +30,8 @@ export default function DraftDialog({ campaignId, onDraft, onClose }: DraftDialo
         The draft replaces the steps on the canvas. You can undo that, and streamers aren't affected until you publish.
       </p>
       <p className="note">
-        Your description is sent to Google Gemini. Leave out names and private details. It can take a minute or more.
+        Your description is sent to Google Gemini, with the campaign's name, goal and setup. Leave out names and private
+        details. It can take a minute or more.
       </p>
       <Textarea
         label="What should this workflow do?"

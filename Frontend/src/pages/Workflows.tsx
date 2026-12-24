@@ -65,7 +65,7 @@ export default function Workflows() {
               header: 'Campaign workflow',
               sortValue: (w) => w.name,
               cell: (w) => (
-                <Link className="link" to={`/workflows/${w.campaign_id}`}>
+                <Link className="link truncate" title={w.name} to={`/workflows/${w.campaign_id}`}>
                   {w.name}
                 </Link>
               ),

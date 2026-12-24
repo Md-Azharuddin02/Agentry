@@ -113,7 +113,10 @@ export default function Composer({ streamer, mode, onMode, onSent }: ComposerPro
             </>
           )
         ) : (
-          <p className="note">Only your team can see this.</p>
+          <p className="note">
+            Only your team can see this.
+            {participations.length === 0 && ` To message ${streamer.name}, add them to a campaign first.`}
+          </p>
         )}
       </div>
       {mode === 'reply' && streamer.unsubscribed_at && (

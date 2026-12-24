@@ -3,7 +3,7 @@ import type { Campaign, CampaignRow, Channel, EnrollmentRow, Ok, Sequence } from
 import { firstStep, usesVariable } from '@agentry/shared/workflow';
 import { Router } from 'express';
 import { z } from 'zod';
-import { draftWorkflow } from '../../ai/draft.js';
+import { type DraftContext, draftWorkflow } from '../../ai/draft.js';
 import { channels } from '../../channels/index.js';
 import { features } from '../../config/env.js';
 import { many, one, pool, transaction } from '../../db/pool.js';
@@ -127,10 +127,16 @@ export const campaignsRoutes = Router()
     res.json(await getCampaign(id));
   })
   .post('/campaigns/:id/draft', async (req, res) => {
-    const { goal } = await getCampaign(idParam(req, 'Campaign'));
+    const { id, name, goal, goal_link } = await getCampaign(idParam(req, 'Campaign'));
     if (!features.ai)
       throw new AppError('AI_UNAVAILABLE', "AI drafting isn't set up yet. You can build the workflow by hand.");
-    res.json(await draftWorkflow(parseBody(DraftBody, req.body).description, goal));
+    const { description } = parseBody(DraftBody, req.body);
+    const more = await one<Pick<DraftContext, 'organization' | 'onboarding'>>(
+      'SELECT c.onboarding, g.name AS organization FROM campaigns c CROSS JOIN organization g WHERE c.id = $1',
+      [id],
+    );
+    if (!more) throw missing('Campaign');
+    res.json(await draftWorkflow(description, { name, goal, goal_link, ...more }));
   })
   .post('/campaigns/:id/streamers', async (req, res) => {
     const id = idParam(req, 'Campaign');

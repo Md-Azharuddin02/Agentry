@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net';
 // A stand-in for Calendly. Import this before anything from src: settings are read once, on import.
 
 const API = 'https://api.calendly.com';
-const token = 'test-token';
+// Calendly's tokens say whose they are, in the middle part.
+const token = `x.${Buffer.from(JSON.stringify({ user_uuid: 'U1' })).toString('base64url')}.x`;
 export const appUrl = 'https://app.test';
 
 interface Booking {
@@ -24,6 +25,8 @@ export const calendly = {
   created: [] as { url: string; signing_key: string; events: string[]; scope: string }[],
   /** Answer everything with this status. */
   broken: 0,
+  /** Paths the token has no permission for. */
+  forbidden: [] as string[],
 };
 export const inviteeUri = (id: string) => `${API}/scheduled_events/E${id}/invitees/${id}`;
 
@@ -51,6 +54,7 @@ const server = createServer(async (req, res) => {
   if (calendly.broken) return reply(calendly.broken, { title: 'Broken' });
   if (req.headers.authorization !== `Bearer ${token}`) return reply(401, { title: 'Unauthenticated' });
   const { pathname } = new URL(req.url ?? '/', 'http://x');
+  if (calendly.forbidden.includes(pathname)) return reply(403, { title: 'Insufficient scope' });
   const [, event, id] = pathname.match(/^\/scheduled_events\/(\w+)(?:\/invitees\/(\w+))?$/) ?? [];
   if (event) {
     const b = calendly.bookings.get(event.slice(1));

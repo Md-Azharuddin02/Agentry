@@ -6,7 +6,7 @@ Agentry messages streamers on Discord and by email, waits, reminds them, and sto
 
 1. **Create it.** Campaigns → Create campaign. Give it a name, what you want from each streamer (the goal), and the booking or form link.
 2. **Add streamers.** Import streamers → paste from a spreadsheet or choose a CSV file. Columns: name, email, Discord, notes.
-3. **Set the steps.** Open the Workflow tab. Either add steps yourself (message, wait, check their reply), or click Draft with AI, describe what you want in plain words, and change what it suggests.
+3. **Set the steps.** Open the Workflow tab. Either add steps yourself (message, wait, check their reply), or click Draft with AI, describe what you want in plain words, and change what it suggests. The more you tell it (who you are, what is in it for the streamer, which channels), the better the draft.
 4. **Publish** the workflow. Nothing you edit reaches streamers until you publish.
 5. **Launch.** Agentry now works by itself. You can pause at any time.
 
@@ -77,7 +77,7 @@ Each streamer gets a private page with your questions. They don't need an accoun
 ## For whoever runs the server
 
 - Settings are environment variables on the API; [Backend/.env.example](../Backend/.env.example) explains each one. Restart after a change.
-- **Calendly:** in Calendly, open the Profile menu → Developer → Personal access tokens, make one with `users:read`, `event_types:read`, `scheduled_events:read` and `webhooks:write`, and set it as `CALENDLY_TOKEN`. Only that person's meetings can be chosen. If the server sleeps when idle, reminders can be late.
+- **Calendly:** in Calendly, open the Profile menu → Developer → Personal access tokens, make one with `users:read`, `event_types:read`, `scheduled_events:read` and `webhooks:write`, and set it as `CALENDLY_TOKEN`. The name must be exactly `CALENDLY_TOKEN`. Without `users:read` and `webhooks:write`, calls can still be booked, but moved or cancelled ones are only noticed before each reminder. Only that person's meetings can be chosen. If the server sleeps when idle, reminders can be late.
 - **Changing a password or key:** create the new one, replace it in the API's settings, restart, check Settings → Connections, then delete the old one.
 - **Is it up?** Open `/health` on the API address. `"status": "ok"` means the server and the database are working.
 - **Nothing is going out:** check that the campaign is launched, Connections shows no problem, the daily limit isn't reached, and `TEST_RECIPIENTS_ONLY` is off on the live server.
